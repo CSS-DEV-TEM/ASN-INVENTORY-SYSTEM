@@ -635,7 +635,29 @@ def inject_enterprise_theme():
     }
 
     [data-testid="stMainBlockContainer"] {
-        padding-top: 2.6rem !important;
+        padding-top: 1.5rem !important;
+    }
+
+    /* Style-only markdown blocks should not create blank layout rows. */
+    [data-testid="stElementContainer"]:has([data-testid="stMarkdown"] style):not(:has(.appfoot)) {
+        display: none !important;
+    }
+
+    /* Keep the fixed footer visible without reserving a flex row for it. */
+    [data-testid="stElementContainer"]:has(.appfoot) {
+        position: absolute;
+        height: 0;
+        min-height: 0;
+        margin: 0;
+    }
+
+    .ph { padding-top: 0; margin-bottom: 1rem; }
+    .ph .t { font-size: clamp(1.45rem, 2.6vw, 2rem); }
+    [data-testid="stDataFrame"] { color-scheme: dark; }
+
+    @media (prefers-reduced-motion: reduce) {
+        .stat, .pipe .seg { transition: none !important; }
+        .stat:hover { transform: none; }
     }
 
     .grid {
@@ -745,8 +767,8 @@ def render_enterprise_sidebar(groups, session):
     }
 
     .efl-sidebar-brand {
-        padding: 8px 0 24px;
-        margin-bottom: 18px;
+        padding: 0 0 16px;
+        margin-bottom: 10px;
         border-bottom: 1px solid rgba(150, 190, 210, 0.18);
     }
 

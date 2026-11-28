@@ -1758,6 +1758,56 @@ elif page == "Discrepancies":
     g["Qty_Diff"] = g["INV_Qty"] - g["ASN_Qty"]
     show(g)
 
+    if not v.empty:
+        ui.section("Review a discrepancy", "Compare the latest saved line with its inventory result.")
+        selected_disc = st.selectbox(
+            "Discrepancy to review", v["DISC ID"].astype(str).tolist(),
+            format_func=lambda value: " · ".join(
+                v.loc[v["DISC ID"].astype(str).eq(value),
+                      ["ASN NO", "HU ID", "DISCREPANCY TYPE"]].iloc[0].astype(str)
+            ), key="review_discrepancy",
+        )
+        issue = v.loc[v["DISC ID"].astype(str).eq(selected_disc)].iloc[0]
+        details = gsheets.get_df("ASN_DETAIL")
+        current_line = details.loc[
+            details["ASN NO"].astype(str).eq(str(issue["ASN NO"]))
+            & details["HU ID"].astype(str).eq(str(issue["HU ID"]))
+        ] if not details.empty else pd.DataFrame()
+        with st.container(border=True):
+            st.markdown(f"**ASN {ui.esc(issue['ASN NO'])} · HU {ui.esc(issue['HU ID'])}**")
+            st.caption(f"Discrepancy record: {issue['STATUS']} · {issue['DISCREPANCY TYPE']}")
+            st.caption("Original finding when this discrepancy was raised:")
+            st.write(clean(issue["DETAIL"]))
+            if clean(issue["STATUS"]) == schema.D_RESOLVED:
+                st.success("Resolved automatically. The original finding above is retained as history.")
+            if not current_line.empty:
+                line = current_line.iloc[0]
+                st.markdown("**Current saved comparison**")
+                st.caption(f"Last checked: {line.get('LAST RECON', '')}"
+                           f" · {line.get('MATCH STATUS', '')}")
+                comparison = pd.DataFrame([
+                    {"Field": "Quantity", "ASN expected": clean(line.get("QTY")),
+                     "Inventory received": clean(line.get("INV QTY")) or "Not found",
+                     "Difference": clean(line.get("QTY DIFF"))},
+                    {"Field": "Item", "ASN expected": clean(line.get("ITEM NUMBER")),
+                     "Inventory received": clean(line.get("INV ITEM")), "Difference": ""},
+                    {"Field": "Lot", "ASN expected": clean(line.get("LOT NUMBER")),
+                     "Inventory received": clean(line.get("INV LOT")), "Difference": ""},
+                    {"Field": "ASN", "ASN expected": clean(line.get("ASN NO")),
+                     "Inventory received": clean(line.get("INV ASN NO")), "Difference": ""},
+                ])
+                st.caption(f"Quantity unit: {clean(line.get('UOM')) or 'Not specified'}")
+                show(comparison, height=180)
+            else:
+                st.info("No current ASN line is available. The discrepancy record above is retained.")
+            st.info("Corrected inventory is compared on upload. Matching lines resolve automatically. "
+                    "Manual closure records a decision; it does not correct inventory.")
+            if "Reconciliation" in PAGES and st.button(
+                "Open reconciliation", key="disc_open_recon"
+            ):
+                SS["page"] = "Reconciliation"
+                st.rerun()
+
     st.markdown("##### Line details")
     dcols = ["ASN NO", "ASN LINE", "HU ID", "ITEM NUMBER", "LOT NUMBER", "ASN QTY",
              "INV QTY", "QTY DIFF", "DISCREPANCY TYPE", "SEVERITY", "DETAIL",
@@ -1773,10 +1823,10 @@ elif page == "Discrepancies":
 
     st.caption("Discrepancies close themselves when a later inventory upload makes "
                "the line tally. Close one here only when it is settled another way.")
-    with st.expander("Close manually"):
+    with st.expander("Manual closure — reason required"):
         ids = st.multiselect("Discrepancy id", list(v["DISC ID"]))
-        note = st.text_input("Note")
-        if st.button("Close", disabled=not ids):
+        note = st.text_input("Closure reason")
+        if st.button("Record manual closure", disabled=not (ids and note.strip())):
             full = gsheets.get_df("DISCREPANCY")
             m = full["DISC ID"].isin(ids)
             full.loc[m, "STATUS"] = schema.D_CLOSED
