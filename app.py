@@ -37,7 +37,7 @@ st.set_page_config(page_title="ASN / GRN Control System",
                    page_icon="\U0001F4E6", layout="wide")
 ui.inject_css()
 ui.footer()
-
+ui.inject_enterprise_theme()
 
 def fig_style(fig, height=300, legend=False):
     return ui.chart(fig, height, legend)
@@ -549,8 +549,7 @@ nav_html += '''
 </div>
 </div>
 '''
-
-st.markdown(nav_html, unsafe_allow_html=True)
+# Navigation and branding are rendered once in the shared sidebar.
 
 # ── functional controls row (popovers, right under the top bar) ──
 st.markdown(f"""
@@ -573,8 +572,13 @@ st.markdown(f"""
 </style>
 """, unsafe_allow_html=True)
 
-pc1, pc2, pc3, pc4, pc5, pc6, pc_sp = st.columns(
-    [1.1, 1.1, .95, .95, 1.15, .95, 1.6])
+ui.render_enterprise_sidebar(GROUPS, SS)
+
+st.sidebar.divider()
+pc1 = st.sidebar.container()
+with st.sidebar.expander("Workspace controls"):
+    pc2, pc3, pc4, pc5 = (st.container() for _ in range(4))
+pc6 = st.sidebar.container()
 
 with pc1:
     with st.popover("👤 Operator", use_container_width=True):
@@ -631,50 +635,6 @@ realtime.engine()
 # pages below it, like a real dropdown menu. Picking a page closes the
 # dropdown again. The category holding the current page stays highlighted
 # even while closed, so it's always obvious where you are.
-SS.setdefault("nav_open_group", None)
-_group_of = dict(GROUPS)
-_current_group = next((g for g, gp in GROUPS if SS["page"] in gp), GROUPS[0][0])
-
-st.markdown(f"""
-<style>
-  .nav-dropdown {{
-      background: {ui.SURFACE}; border: 1px solid {ui.LINE};
-      border-radius: 10px; padding: .7rem .8rem .2rem .8rem;
-      margin: -.3rem 0 .8rem 0;
-  }}
-</style>
-""", unsafe_allow_html=True)
-
-cat_cols = st.columns(len(GROUPS))
-for col, (glabel, gpages) in zip(cat_cols, GROUPS):
-    with col:
-        is_open = SS["nav_open_group"] == glabel
-        is_current = glabel == _current_group
-        if st.button(
-            glabel + ("  ▾" if is_open else "  ▸"),
-            key=f"cat_{glabel}",
-            use_container_width=True,
-            type="primary" if (is_open or is_current) else "secondary",
-        ):
-            SS["nav_open_group"] = None if is_open else glabel
-            st.rerun()
-
-if SS["nav_open_group"]:
-    gpages = _group_of[SS["nav_open_group"]]
-    with st.container(border=True):
-        btn_cols = st.columns(len(gpages))
-        for col, page_name in zip(btn_cols, gpages):
-            with col:
-                active = SS["page"] == page_name
-                if st.button(
-                    page_name,
-                    key=f"nav_{page_name}",
-                    use_container_width=True,
-                    type="primary" if active else "secondary",
-                ):
-                    SS["page"] = page_name
-                    SS["nav_open_group"] = None
-                    st.rerun()
 
 page = SS["page"]
 
@@ -703,9 +663,12 @@ def topbar_for(page_name: str):
         total = len(summ)
     except Exception:
         pend = opn = total = 0
-    ui.topbar("ASN / GRN Control System",
-              f"{page_name} · {datetime.now():%d %b %Y, %H:%M}",
-              [("ASNs", total), ("AX pending", pend), ("Open issues", opn)])
+    display_name = {"Dashboard": "Overview", "AX GRN": "AX Posting",
+                    "Pending List": "Reports & Pending", "Setup": "Settings"}
+    st.caption(
+        f"Workspace / {display_name.get(page_name, page_name)}"
+        f"  ·  {total} ASNs  ·  {pend} AX pending  ·  {opn} open issues"
+    )
 
 
 topbar_for(page)
@@ -858,11 +821,11 @@ if page == "Setup":
 #  ASN UPLOAD
 # ═══════════════════════════════════════════════════════════════════
 elif page == "ASN Upload":
-    hero("ASN Upload",
-         "Excel or PDF — choose the sheet or table, confirm, then save "
-         "the summary and line details", "↑")
-    ui.steps(["Upload files", "Choose the source", "Review", "Save"],
-             4 if SS["parsed_asn"] else (2 if st.session_state.get("asn_up") else 1))
+    hero("Upload ASN", "Review expected goods before adding them to the register.", "")
+    ui.steps(["Select files", "Review data", "Save ASN"],
+             2 if SS["parsed_asn"] else 1)
+    st.info("Inventory can arrive later. New ASNs remain Awaiting Inventory "
+            "until relevant inventory is compared.")
 
     if not SS["user"]:
         st.warning("Choose an operator in the sidebar.")
@@ -909,7 +872,7 @@ elif page == "ASN Upload":
                                    label_visibility="collapsed")
                 choices[f.name] = ("xlsx", b, sel)
 
-        if st.button("Parse and preview", type="primary", disabled=not choices):
+        if st.button("Review imported data", type="primary", disabled=not choices):
             SS["parsed_asn"] = {}
             for fname, (kind, b, sel) in choices.items():
                 if kind == "pdf":
@@ -941,29 +904,38 @@ elif page == "ASN Upload":
                     continue
                 total_rows += len(df)
                 asns = sorted({clean(a) for a in df["ASN_NO"] if clean(a)})
-                a, b, c, d = st.columns(4)
-                kpi(a, len(df), "ASN lines")
-                kpi(b, df["HU_ID"].astype(str).str.strip().nunique(), "HU / pallets")
-                kpi(c, fmt_num(df["QTY"].map(to_num).sum()), "Total quantity")
-                kpi(d, len(asns), "ASN numbers")
-                
-                # Button balance
-                st.markdown("---")
-                bal_col1, bal_col2 = st.columns([1, 3])
-                if bal_col1.button("📊 Check Balance", key=f"balance_{fname}"):
-                    SS[f"show_balance_{fname}"] = not SS.get(f"show_balance_{fname}", False)
-                    st.rerun()
-                
-                if SS.get(f"show_balance_{fname}", False):
-                    with bal_col2.container():
-                        st.info(f"✓ Balance check passed - All {len(df)} lines verified")
-                st.caption("ASN: " + ", ".join(f"`{x}`" for x in asns[:8]))
-                st.caption(f"Header at {meta['header_row']} · "
-                           f"{len(meta['mapped'])} columns mapped")
-                if meta["unmapped"]:
-                    st.caption("Unmapped columns (skipped): " +
-                               ", ".join(meta["unmapped"][:12]))
-                show(df.head(50))
+                ui.stats([
+                    {"value": len(asns), "label": "ASNs"},
+                    {"value": len(df), "label": "Lines"},
+                    {"value": df["HU_ID"].map(clean).nunique(), "label": "Handling units"},
+                ], cols=3)
+                summary_tab, lines_tab, mapping_tab = st.tabs([
+                    "ASN summary", "Line details", "Column mapping"
+                ])
+                with summary_tab:
+                    preview = df.copy()
+                    preview["QTY"] = preview["QTY"].map(to_num)
+                    summary_preview = preview.groupby(
+                        ["ASN_NO", "UOM"], dropna=False, sort=False
+                    ).agg(Lines=("ASN_NO", "size"), Expected_quantity=("QTY", "sum")).reset_index()
+                    show(summary_preview.rename(columns={
+                        "ASN_NO": "ASN number", "Expected_quantity": "Expected quantity"
+                    }))
+                    st.caption("Quantities are shown separately for each unit of measure.")
+                with lines_tab:
+                    show(df.head(50))
+                    if len(df) > 50:
+                        st.caption(f"Previewing the first 50 of {len(df)} lines.")
+                with mapping_tab:
+                    st.caption(f"Header row: {meta['header_row']}")
+                    st.write(meta["mapped"])
+                    if meta["unmapped"]:
+                        st.caption("Columns not imported: " + ", ".join(meta["unmapped"]))
+                missing_hus = df["HU_ID"].map(clean).eq("").sum()
+                if missing_hus:
+                    st.warning(f"{missing_hus} line(s) have no HU. Review the source before saving.")
+                else:
+                    st.success("Every imported line has a handling unit.")
                 if p["images"]:
                     st.caption(f"{len(p['images'])} embedded image(s):")
                     cols = st.columns(min(5, len(p["images"])))
@@ -995,9 +967,8 @@ elif page == "ASN Upload":
                     st.warning("Pick at least one ASN No above so these "
                                "files can be found again later.")
         else:
-            st.caption("Cloudflare R2 is not configured, so file "
-                       "attachments are turned off — see storage.py / "
-                       "secrets.toml.example.")
+            st.caption("Original document storage is not connected. "
+                       "ASN data can still be imported; attachments are optional.")
 
         # ── block duplicate ASN uploads ──
         existing_summary = gsheets.get_df("ASN_SUMMARY")
@@ -1018,16 +989,17 @@ elif page == "ASN Upload":
                 "These are corrected files for the same ASN — update the "
                 "existing record instead of blocking")
 
-        ui.section("Save", "Writes the ASN lines and the summary.", 3)
-        targets = st.multiselect("Save to", ["ASN_SUMMARY", "ASN_DETAIL"],
-                                 default=["ASN_SUMMARY", "ASN_DETAIL"])
+        ui.section("Save ASN", "Save the expected goods and their line details.", 3)
+        with st.expander("Advanced import options", expanded=False):
+            targets = st.multiselect("Records to save", ["ASN_SUMMARY", "ASN_DETAIL"],
+                                     default=["ASN_SUMMARY", "ASN_DETAIL"])
 
         confirm = st.checkbox(
-            f"Confirm — save {total_rows} line(s) to "
-            f"{', '.join(targets) or 'nothing'}.")
+            f"I have reviewed {len(all_asns)} ASN(s) and {total_rows} line(s).")
+        st.caption("New ASNs start as Awaiting Inventory. Existing receipt statuses are preserved.")
 
         cA, cB = st.columns([1, 1])
-        if cA.button("Save to Google Sheet", type="primary",
+        if cA.button(f"Save {len(all_asns)} ASN(s)", type="primary",
                      disabled=not (confirm and targets and all_ok and allow_dup)):
             ts = now_str()
             user = SS["user"] or "unknown"
@@ -1144,8 +1116,8 @@ elif page == "ASN Upload":
 #  INVENTORY  — upload triggers the whole automatic flow
 # ═══════════════════════════════════════════════════════════════════
 elif page == "Inventory":
-    hero("Korber Inventory",
-         "Upload the inventory and everything downstream runs on its own", "▤")
+    hero("Inventory & reconciliation",
+         "Upload a report to update inventory and compare open ASNs.", "")
 
     s = gsheets.settings_dict()
     auto_recon = gsheets.setting_bool(s, "AUTO_RECON")
@@ -1170,7 +1142,7 @@ elif page == "Inventory":
         sheets = parsing.list_sheets(b)
         sheet = st.selectbox("Worksheet", sheets, key="inv_sheet")
 
-        if st.button("Upload and reconcile", type="primary"):
+        if st.button("Upload & compare", type="primary"):
             df, meta = parsing.parse_inventory(b, sheet)
             if meta.get("error"):
                 st.error(meta["error"])
@@ -1181,6 +1153,9 @@ elif page == "Inventory":
 
                 with st.spinner("Merging inventory..."):
                     merge = pipeline.merge_inventory(df)
+                SS["inventory_import"] = {
+                    "file": f.name, "sheet": sheet, "at": now_str(), **merge
+                }
                 st.success(
                     f"Inventory merged - {merge['uploaded']} row(s) read: "
                     f"{merge['added']} new pallet/item/lot row(s) added, "
@@ -1206,17 +1181,32 @@ elif page == "Inventory":
                             "the Reconciliation page.")
                 st.rerun()
 
+    imported = SS.get("inventory_import")
+    if imported:
+        st.success(f"Upload completed: {imported['file']}")
+        st.caption(f"Worksheet: {imported['sheet']} · {imported['at']}"
+                   f" · {imported['total']:,} inventory rows stored")
+        ui.stats([
+            {"value": f"{imported['uploaded']:,}", "label": "Report rows"},
+            {"value": f"{imported['added']:,}", "label": "Added", "tone": "ok"},
+            {"value": f"{imported['updated']:,}", "label": "Updated", "tone": "info"},
+            {"value": f"{imported['unchanged']:,}", "label": "Unchanged", "tone": "muted"},
+        ], cols=4)
+
     # ── result of the automatic run ──
     R = SS.get("auto")
+    if R and R.get("skipped"):
+        st.info("No eligible ASN lines were compared in this run. "
+                "ASNs without related inventory remain awaiting inventory.")
     if R and not R.get("skipped"):
         stt = R["stats"]
         st.markdown("---")
-        st.markdown(f"##### Automatic reconciliation · `{R['run_id']}`")
+        ui.section("Reconciliation results", f"Comparison reference: {R['run_id']}")
 
         a, b, c, d, e = st.columns(5)
         kpi(a, stt["lines"], "Lines checked")
         kpi(b, stt["matched"], "Tallied — Korber GRN Done", ACCENT)
-        kpi(c, stt["missing"], "GRN not done", WARN)
+        kpi(c, stt["missing"], "Missing inventory lines", WARN)
         kpi(d, stt["mismatch"], "Mismatched", DANGER)
         kpi(e, stt["extra"], "Extra in inventory", INFO)
 
@@ -2342,7 +2332,16 @@ elif page == "Dashboard":
     log = gsheets.get_df("RECON_LOG")
 
     last = clean(log["RUN AT"].iloc[-1]) if not log.empty else "not yet run"
-    hero("Dashboard", f"ASN → Körber GRN → AX GRN · Last reconciliation {last}", "📊")
+    hero("Receiving overview", "Track every ASN from upload to AX completion.", "")
+    quick_actions = st.columns([1, 1, 2])
+    for col, destination, label in [
+        (quick_actions[0], "ASN Upload", "Upload ASN"),
+        (quick_actions[1], "Inventory", "Upload inventory"),
+    ]:
+        if destination in PAGES and col.button(label, use_container_width=True):
+            SS["page"] = destination
+            st.rerun()
+    quick_actions[2].caption(f"Last comparison: {last}")
 
     if summ.empty:
         ui.empty("◧", "Nothing to show yet",
@@ -2365,38 +2364,66 @@ elif page == "Dashboard":
     variance = rec_qty - asn_qty
     holds = pipeline.open_pending()
 
-    # ── one clean row of the numbers that actually matter ──
-    a, b, c, d, e = st.columns(5)
-    kpi(a, n_asn, "Total ASNs", note=f"{lines} lines")
-    kpi(b, f"{rate:.0f}%", "Match Rate", ACCENT, f"{tally}/{lines} lines")
-    kpi(c, n_open, "Open Issues", DANGER if n_open else OK, f"{n_res} resolved")
-    kpi(d, pending, "Pending", WARN if pending else OK, f"{n_comp} complete")
-    kpi(e, fmt_num(variance), "Qty Variance",
-        OK if abs(variance) < 1 else WARN,
-        f"{(variance/asn_qty*100):+.1f}%" if asn_qty else "")
+    complete_mask = summ["OVERALL"].eq(schema.S_COMPLETE)
+    waiting_mask = (~complete_mask) & summ["STATUS"].eq(schema.S_AWAITING_INVENTORY)
+    ready_mask = (~complete_mask) & summ["KORBER GRN"].eq(schema.K_DONE)
+    attention_mask = ~(complete_mask | waiting_mask | ready_mask)
+    ui.stats([
+        {"value": int(waiting_mask.sum()), "label": "Awaiting inventory",
+         "note": "Waiting for related inventory", "tone": "muted"},
+        {"value": int(attention_mask.sum()), "label": "Needs attention",
+         "note": "Review incomplete or differing lines", "tone": "warn"},
+        {"value": int(ready_mask.sum()), "label": "Ready for AX",
+         "note": "Inventory matched; AX posting pending", "tone": "info"},
+        {"value": int(complete_mask.sum()), "label": "Fully complete",
+         "note": "Korber and AX complete", "tone": "ok"},
+    ], cols=4)
 
     # ── pipeline — the one visual the dashboard needs ──
     st.markdown("")
-    ui.section("Processing Pipeline", "Movement through each stage of the GRN process")
-    pipeline_strip([
-        ("ASN Uploaded", n_asn, MUTED),
-        ("Körber GRN Done", n_korber, ACCENT),
-        ("AX GRN Pending", n_axp, INFO),
-        ("Fully Complete", n_comp, OK),
-    ])
+    st.caption(f"{n_asn} ASNs · {tally}/{lines} lines matched · "
+               f"{n_open} open discrepancies · {n_res} auto-resolved")
 
     # ── requires action — the one table worth surfacing here ──
     st.markdown("")
-    need = summ[summ["OVERALL"] != schema.S_COMPLETE]
-    ui.section("Requires Action",
-               "ASNs that are not yet fully complete" if not need.empty
-               else "Every ASN is fully complete", 2)
+    ui.section("ASN work queue", "Find a receipt and review its next action.")
+    filters = st.columns([1, 1.4])
+    queue_filter = filters[0].selectbox("Receipt status", [
+        "All", "Awaiting inventory", "Needs attention", "Ready for AX", "Fully complete"
+    ], key="overview_status")
+    query = filters[1].text_input("Search ASN or supplier", key="overview_search").strip()
+    masks = {"All": summ.index.to_series().notna(),
+             "Awaiting inventory": waiting_mask, "Needs attention": attention_mask,
+             "Ready for AX": ready_mask, "Fully complete": complete_mask}
+    need = summ.loc[masks[queue_filter]].copy()
+    if query:
+        searchable = need.reindex(columns=["ASN NO", "SUPPLIER DESC", "VENDOR CODE"]).fillna("")
+        need = need.loc[searchable.astype(str).apply(
+            lambda column: column.str.contains(query, case=False, regex=False)
+        ).any(axis=1)]
     if need.empty:
-        st.success("✅ Nothing outstanding — all ASNs are fully complete.")
+        st.info("No ASNs match these filters.")
     else:
-        show(pick(need, ["ASN NO", "TOTAL LINES", "MATCHED LINES", "MISSING LINES",
-                   "MISMATCH LINES", "EXTRA LINES", "STATUS", "KORBER GRN",
-                   "AX GRN", "LAST RECON"]), height=260)
+        show(pick(need, ["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES",
+                        "STATUS", "KORBER GRN", "AX GRN", "OVERALL"]), height=260)
+        selected_asn = st.selectbox("View ASN details", need["ASN NO"].astype(str).tolist(),
+                                    key="overview_asn")
+        selected = need.loc[need["ASN NO"].astype(str).eq(selected_asn)].iloc[0]
+        with st.container(border=True):
+            st.markdown(f"**{ui.esc(selected_asn)}**")
+            st.caption(f"Korber: {selected['KORBER GRN']} · AX: {selected['AX GRN']}"
+                       f" · Overall: {selected['OVERALL']}")
+            if selected["OVERALL"] == schema.S_COMPLETE:
+                destination, action = "ASN Register", "View completed receipt"
+            elif selected["STATUS"] == schema.S_AWAITING_INVENTORY:
+                destination, action = "Inventory", "Upload related inventory"
+            elif selected["KORBER GRN"] == schema.K_DONE:
+                destination, action = "AX GRN", "Open AX posting queue"
+            else:
+                destination, action = "Discrepancies", "Review discrepancies"
+            if destination in PAGES and st.button(action, key="overview_next", type="primary"):
+                SS["page"] = destination
+                st.rerun()
     if not holds.empty:
         st.caption(f"⚠ {len(holds)} open hold(s) in the pending register — "
                    "see the Pending List page.")

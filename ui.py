@@ -610,3 +610,212 @@ def chart(fig, height=300, legend=False):
                    linecolor=LINE, tickfont=dict(color=MUTED)),
         plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
     return fig
+
+def inject_enterprise_theme():
+    st.markdown("""
+    <style>
+    :root {
+        --efl-bg: #081320;
+        --efl-panel: #101e2e;
+        --efl-text: #eef4fa;
+        --efl-muted: #a8b8ca;
+        --efl-accent: #18d5c1;
+        --efl-border: rgba(150, 190, 210, 0.18);
+    }
+
+    .stApp {
+        background:
+            radial-gradient(
+                ellipse at top left,
+                rgba(13, 148, 136, 0.09),
+                transparent 48%
+            ),
+            var(--efl-bg);
+        color: var(--efl-text);
+    }
+
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 2.6rem !important;
+    }
+
+    .grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)) !important;
+        align-items: stretch;
+    }
+
+    .stat {
+        min-width: 0;
+        padding: 1rem;
+        background: rgba(18, 36, 52, 0.88);
+        border-color: var(--efl-border);
+    }
+
+    .stat .v {
+        white-space: nowrap;
+        font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+    }
+
+    .steps {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+    }
+
+    .steps .s { min-width: 0; }
+
+    [data-testid="stSidebar"] {
+        background: rgba(14, 32, 47, 0.92);
+        border-right: 1px solid var(--efl-border);
+        backdrop-filter: blur(18px);
+    }
+
+    [data-testid="stMetric"] {
+        background: rgba(22, 43, 59, 0.76);
+        border: 1px solid var(--efl-border);
+        border-radius: 12px;
+        padding: 18px;
+        backdrop-filter: blur(12px);
+    }
+
+    [data-testid="stDataFrame"] {
+        border: 1px solid var(--efl-border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--efl-panel);
+    }
+
+    .stButton > button,
+    .stDownloadButton > button {
+        border-radius: 9px;
+        min-height: 42px;
+        font-weight: 600;
+    }
+
+    .stButton > button[kind="primary"] {
+        background: #0d9488;
+        border: 1px solid #24caba;
+        color: #ffffff;
+    }
+
+    .stButton > button[kind="primary"]:hover {
+        background: #0f766e;
+        border-color: var(--efl-accent);
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+        outline: 2px solid var(--efl-accent);
+        outline-offset: 3px;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+def render_enterprise_sidebar(groups, session):
+    st.markdown("""
+    <style>
+    section[data-testid="stSidebar"] {
+        display: block !important;
+        background: rgba(14, 32, 47, 0.94) !important;
+        border-right: 1px solid rgba(150, 190, 210, 0.18);
+        backdrop-filter: blur(18px);
+    }
+
+    section[data-testid="stSidebar"] .stButton {
+        display: block !important;
+    }
+
+    section[data-testid="stSidebar"] .stButton > button {
+        width: 100%;
+        justify-content: flex-start;
+        min-height: 36px;
+        padding: 0.35rem 0.75rem;
+        border-radius: 9px;
+    }
+
+    section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+        padding-top: 1rem;
+    }
+
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+        padding-top: 0 !important;
+    }
+
+    section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+        gap: 0.35rem;
+    }
+
+    .efl-sidebar-brand {
+        padding: 8px 0 24px;
+        margin-bottom: 18px;
+        border-bottom: 1px solid rgba(150, 190, 210, 0.18);
+    }
+
+    .efl-sidebar-brand strong {
+        display: block;
+        color: #eef4fa;
+        font-size: 30px;
+        letter-spacing: 2px;
+    }
+
+    .efl-sidebar-brand span {
+        color: #a8b8ca;
+        font-size: 14px;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    allowed_pages = {page for _, pages in groups for page in pages}
+
+    def nav_button(page_name, label):
+        if page_name not in allowed_pages:
+            return
+        if st.button(
+            label,
+            key=f"sidebar_nav_{page_name}",
+            use_container_width=True,
+            type="primary" if session["page"] == page_name else "secondary",
+        ):
+            session["page"] = page_name
+            st.rerun()
+
+    with st.sidebar:
+        st.markdown("""
+        <div class="efl-sidebar-brand">
+            <strong>EFL</strong>
+            <span>Receiving Control</span>
+        </div>
+        """, unsafe_allow_html=True)
+
+        primary = [
+            ("Dashboard", "Overview"),
+            ("ASN Register", "ASN Register"),
+            ("ASN Upload", "Upload ASN"),
+            ("Inventory", "Inventory"),
+            ("Discrepancies", "Discrepancies"),
+            ("AX GRN", "AX Posting"),
+            ("Pending List", "Reports & Pending"),
+        ]
+        for page_name, label in primary:
+            nav_button(page_name, label)
+
+        sections = [
+            ("More tools", [
+                ("Reconciliation", "Manual reconciliation"),
+                ("Attachments", "Attachments"),
+                ("Email", "Discrepancy email"),
+                ("Search", "Search"),
+            ]),
+            ("Administration", [
+                ("Setup", "Settings"),
+                ("Data Manager", "Data Manager"),
+                ("Maintenance", "Maintenance"),
+            ]),
+        ]
+        for title, entries in sections:
+            visible = [(p, label) for p, label in entries if p in allowed_pages]
+            if visible:
+                with st.expander(title, expanded=any(
+                    session["page"] == p for p, _ in visible
+                )):
+                    for page_name, label in visible:
+                        nav_button(page_name, label)
