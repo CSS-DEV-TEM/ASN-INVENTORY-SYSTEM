@@ -24,7 +24,7 @@ import assets
 INK = "#eef2f7"        # primary text - near white
 INK_2 = "#c7d2dd"       # secondary text
 MUTED = "#93a1af"       # muted labels
-FAINT = "#66727f"       # faintest text / icons
+FAINT = "#91a3b6"       # secondary labels remain readable on dark surfaces
 LINE = "#2a3644"        # card / control borders
 LINE_2 = "#202a37"      # subtle dividers
 
@@ -39,9 +39,6 @@ WARN = "#f59e0b"
 DANGER = "#f87171"
 INFO = "#60a5fa"
 
-NAV_BG = BG
-NAV_BG_2 = SURFACE
-NAV_TEXT = INK_2
 
 TONES = {
     "ok": OK, "warn": WARN, "danger": DANGER, "info": INFO,
@@ -80,30 +77,6 @@ def inject_css():
   /* default vertical rhythm is very loose for a dense operations screen */
   section.main div[data-testid="stVerticalBlock"] {{ gap:.62rem; }}
   section.main div[data-testid="stHorizontalBlock"] {{ gap:.7rem; }}
-
-  /* ── top bar ──────────────────────────────────────────── */
-  .tb {{ display:flex; align-items:center; justify-content:space-between;
-         gap:1rem; flex-wrap:wrap;
-         background:{SURFACE}; border:1px solid {LINE}; border-radius:12px;
-         padding:.7rem 1.1rem; margin-bottom:1.1rem; }}
-  .tb .brand {{ display:flex; align-items:center; gap:.65rem; }}
-  .tb .mark {{ width:30px; height:30px; border-radius:8px; flex:none;
-               background:linear-gradient(135deg,{ACCENT},{ACCENT_2});
-               color:#fff; font-size:.82rem; font-weight:700;
-               display:flex; align-items:center; justify-content:center; }}
-  .tb .name {{ font-size:.95rem; font-weight:660; color:{INK}; line-height:1.15; }}
-  .tb .sub {{ font-size:.73rem; color:{FAINT}; }}
-  .tb .meta {{ display:flex; align-items:center; gap:1.35rem;
-               flex-wrap:wrap; }}
-  @media (max-width:900px) {{
-    .tb {{ padding:.6rem .8rem; }}
-    .tb .meta {{ gap:.9rem; width:100%; justify-content:flex-start; }}
-    .tb .m {{ text-align:left; }}
-  }}
-  .tb .m {{ text-align:right; }}
-  .tb .m .k {{ font-size:.67rem; color:{FAINT}; letter-spacing:.02em; }}
-  .tb .m .v {{ font-size:.82rem; font-weight:600; color:{INK};
-               font-variant-numeric:tabular-nums; }}
 
   /* ── page header ──────────────────────────────────────── */
   .ph {{ margin:0 0 1.8rem 0; padding-bottom:.8rem; }}
@@ -148,24 +121,6 @@ def inject_css():
           white-space:nowrap; }}
   .bdg + .bdg {{ margin-left:.3rem; }}
 
-  /* ── pipeline strip ───────────────────────────────────── */
-  .pipe {{ display:flex; align-items:stretch; gap:.5rem; margin:.5rem 0 1rem 0;
-           flex-wrap:wrap; }}
-  .pipe .seg {{ min-width:160px; }}
-  .pipe .seg {{ flex:1; background:{SURFACE}; border:1.5px solid {LINE};
-                border-radius:12px; padding:1rem 1.1rem; position:relative;
-                transition:all .2s ease; }}
-  .pipe .seg:hover {{ border-color:{ACCENT}70; box-shadow:0 4px 14px rgba(0,0,0,.35); }}
-  .pipe .seg .n {{ font-size:1.52rem; font-weight:720; color:{INK};
-                   font-variant-numeric:tabular-nums; line-height:1.1; }}
-  .pipe .seg .c {{ font-size:.8rem; color:{MUTED}; margin-top:.3rem; font-weight:550; }}
-  .pipe .seg .bar {{ height:4px; border-radius:2px; margin-top:.8rem;
-                     background:{LINE_2}; overflow:hidden; }}
-  .pipe .seg .bar i {{ display:block; height:100%; border-radius:2px; transition:width .3s ease; }}
-  .pipe .arrow {{ display:flex; align-items:center; color:{FAINT};
-                  font-size:1.05rem; padding:0 .15rem; }}
-  @media (max-width:1000px) {{ .pipe {{ flex-wrap:wrap; }} .pipe .arrow {{ display:none; }} }}
-
   /* ── stepper ──────────────────────────────────────────── */
   .steps {{ display:flex; gap:.45rem; margin:.2rem 0 1rem 0; flex-wrap:wrap; }}
   .steps .s {{ min-width:150px; }}
@@ -195,27 +150,6 @@ def inject_css():
   .empty .t {{ font-size:.98rem; font-weight:620; color:{INK}; margin-top:.5rem; }}
   .empty .s {{ font-size:.83rem; color:{MUTED}; margin-top:.3rem;
                max-width:52ch; margin-left:auto; margin-right:auto; }}
-
-  /* ── file tile ────────────────────────────────────────── */
-  .file {{ background:{SURFACE}; border:1px solid {LINE}; border-radius:10px;
-           padding:.6rem .75rem; margin-bottom:.4rem; }}
-  .file .h {{ display:flex; align-items:center; gap:.5rem; }}
-  .file .ic {{ width:26px; height:26px; border-radius:6px; flex:none;
-               display:flex; align-items:center; justify-content:center;
-               font-size:.66rem; font-weight:700; color:#fff; }}
-  .file .nm {{ font-size:.815rem; font-weight:590; color:{INK};
-               overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }}
-  .file .mt {{ font-size:.715rem; color:{FAINT}; margin-top:.18rem; }}
-
-  /* ── key/value list ───────────────────────────────────── */
-  .kv {{ background:{SURFACE}; border:1px solid {LINE}; border-radius:10px;
-         padding:.15rem .9rem; }}
-  .kv .r {{ display:flex; justify-content:space-between; gap:1rem;
-            padding:.5rem 0; border-bottom:1px solid {LINE_2}; font-size:.825rem; }}
-  .kv .r:last-child {{ border-bottom:none; }}
-  .kv .k {{ color:{MUTED}; }}
-  .kv .v {{ color:{INK}; font-weight:590; font-variant-numeric:tabular-nums;
-            text-align:right; }}
 
   /* ── native widgets ──────────────────────────────────────
      Button label text sits in a nested <p>. The global `p{{color}}`
@@ -280,16 +214,6 @@ def inject_css():
      text against their tinted dark backgrounds */
   div[data-testid="stAlert"] p {{ color:inherit !important; }}
 
-  /* ── sidebar (HIDDEN) ───────────────────────────────────── */
-  section[data-testid="stSidebar"] {{ display: none !important; }}
-  .block-container {{ padding-left: 2rem !important; padding-right: 2rem !important; }}
-
-  .navbrand {{ display: none !important; }}
-  .navlabel {{ display: none !important; }}
-  .navfoot {{ display: none !important; }}
-
-  /* nav rows are buttons so only one can ever look active */
-  section[data-testid="stSidebar"] .stButton {{ display: none !important; }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -318,7 +242,7 @@ def inject_css():
   .sec .t .n {{ animation:popIn .5s .05s ease both; }}
 
   /* content blocks rise into place */
-  .grid, .pipe, .note, .empty, .kv, .file {{ animation:riseIn .42s ease both; }}
+  .grid, .note, .empty {{ animation:riseIn .42s ease both; }}
   .stat {{ animation:riseIn .46s ease both; }}
   /* a gentle stagger across a KPI row so cards cascade */
   .grid .stat:nth-child(2) {{ animation-delay:.05s; }}
@@ -351,7 +275,6 @@ def inject_css():
       transform:translateY(0) scale(.98); }}
 
   /* progress-bar fills glide instead of snapping */
-  .pipe .seg .bar i {{ transition:width .6s cubic-bezier(.2,.7,.3,1); }}
 
   @media (prefers-reduced-motion: reduce) {{
     *, *::before, *::after {{
@@ -407,14 +330,6 @@ def footer():
 
 
 # ───────────────────────────── components ─────────────────────────────
-def topbar(title: str, subtitle: str = "", meta: list[tuple[str, str]] | None = None):
-    m = "".join(f'<div class="m"><div class="k">{esc(k)}</div>'
-                f'<div class="v">{esc(v)}</div></div>' for k, v in (meta or []))
-    st.markdown(
-        f'<div class="tb"><div class="brand"><div class="mark">GRN</div>'
-        f'<div><div class="name">{esc(title)}</div>'
-        f'<div class="sub">{esc(subtitle)}</div></div></div>'
-        f'<div class="meta">{m}</div></div>', unsafe_allow_html=True)
 
 
 def page_header(icon: str, title: str, subtitle: str = "", badges: list = None):
@@ -455,22 +370,7 @@ def stats(items: list[dict], cols: int | None = None):
     st.markdown(f'<div class="grid g{n}">{cells}</div>', unsafe_allow_html=True)
 
 
-def pipeline(stages: list[tuple[str, int, str]]):
-    """[(label, value, colour)] with a fill bar relative to the first stage."""
-    top = max((v for _, v, _ in stages), default=0) or 1
-    parts = []
-    for i, (lab, v, c) in enumerate(stages):
-        pct = min(int(v / top * 100), 100)
-        parts.append(
-            f'<div class="seg"><div class="n">{v}</div>'
-            f'<div class="c">{esc(lab)}</div>'
-            f'<div class="bar"><i style="width:{pct}%;background:{c}"></i></div></div>')
-        if i < len(stages) - 1:
-            parts.append('<div class="arrow">&rsaquo;</div>')
-    st.markdown(f'<div class="pipe">{"".join(parts)}</div>', unsafe_allow_html=True)
-
-
-def receipt_details(row):
+def receipt_details(row, vertical=False):
     """Read-only receipt state shared by the overview and register."""
     import schema
 
@@ -490,7 +390,8 @@ def receipt_details(row):
         f'<div style="margin-top:8px">{badge(value, tone)}</div></div>'
         for label, value, tone in stages
     )
-    st.markdown(f'<div class="steps">{body}</div>', unsafe_allow_html=True)
+    layout = "receipt-timeline" if vertical else "steps"
+    st.markdown(f'<div class="{layout}">{body}</div>', unsafe_allow_html=True)
     refs = st.columns(2)
     for col, title, field, date_field in [
         (refs[0], "Korber reference", "KORBER GRN NO", "KORBER GRN DATE"),
@@ -598,59 +499,6 @@ def empty(icon: str, title: str, subtitle: str = ""):
                 + '</div>', unsafe_allow_html=True)
 
 
-def file_tile(name: str, kind: str, meta: str = ""):
-    is_pdf = str(kind).upper() == "PDF"
-    col = DANGER if is_pdf else INFO
-    st.markdown(f'<div class="file"><div class="h">'
-                f'<div class="ic" style="background:{col}">'
-                f'{"PDF" if is_pdf else "IMG"}</div>'
-                f'<div style="min-width:0"><div class="nm">{esc(name)}</div>'
-                f'<div class="mt">{esc(meta)}</div></div></div></div>',
-                unsafe_allow_html=True)
-
-
-def kv(rows: list[tuple[str, str]]):
-    body = "".join(f'<div class="r"><span class="k">{esc(k)}</span>'
-                   f'<span class="v">{esc(v)}</span></div>' for k, v in rows)
-    st.markdown(f'<div class="kv">{body}</div>', unsafe_allow_html=True)
-
-
-def nav_brand(name: str, sub: str):
-    st.sidebar.markdown(
-        f'<div class="navbrand"><div class="mark">GRN</div>'
-        f'<div><div class="n">{esc(name)}</div>'
-        f'<div class="s">{esc(sub)}</div></div></div>', unsafe_allow_html=True)
-
-
-def nav_label(text: str):
-    st.sidebar.markdown(f'<div class="navlabel">{esc(text)}</div>',
-                        unsafe_allow_html=True)
-
-
-def nav_footer(rows: list[tuple[str, str]]):
-    body = "".join(f'<div class="row"><span>{esc(k)}</span><b>{v}</b></div>'
-                   for k, v in rows)
-    st.sidebar.markdown(f'<div class="navfoot">{body}</div>',
-                        unsafe_allow_html=True)
-
-
-def chart(fig, height=300, legend=False):
-    """Apply the house chart style. bargap keeps bars from filling the plot
-    when a chart only has two or three categories."""
-    fig.update_layout(
-        template="plotly_dark", height=height, bargap=0.45,
-        margin=dict(t=8, b=8, l=8, r=8),
-        font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif",
-                  size=12, color=INK_2),
-        showlegend=legend,
-        legend=dict(orientation="h", y=1.13, x=0, title_text=""),
-        xaxis=dict(showgrid=False, zeroline=False, linecolor=LINE,
-                   tickfont=dict(color=MUTED)),
-        yaxis=dict(showgrid=True, gridcolor=LINE_2, zeroline=False,
-                   linecolor=LINE, tickfont=dict(color=MUTED)),
-        plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
-    return fig
-
 def inject_enterprise_theme():
     st.markdown("""
     <style>
@@ -693,6 +541,25 @@ def inject_enterprise_theme():
 
     .ph { padding-top: 0; margin-bottom: 1rem; }
     .ph .t { font-size: clamp(1.45rem, 2.6vw, 2rem); }
+    .stat .l { font-size: 0.9rem; color: var(--efl-muted); }
+    .stat .n { font-size: 0.8rem; line-height: 1.45; color: var(--efl-muted); }
+    .stButton > button p, .stDownloadButton > button p { font-size: 0.95rem; }
+    [data-baseweb="select"] > div { font-size: 0.95rem; }
+    .sec { margin-top: 1rem; }
+    .sec .t { font-size: 1.2rem; }
+    .receipt-timeline { display: grid; gap: 10px; margin: 16px 0; }
+    .receipt-timeline .s { display: flex; justify-content: space-between;
+        align-items: center; padding: 9px 0; border-bottom: 1px solid var(--efl-border); }
+    .receipt-timeline .k { color: var(--efl-text); font-weight: 600; }
+    .st-key-overview_details {
+        background: rgba(18, 39, 53, 0.72);
+        border: 1px solid rgba(125, 197, 214, 0.34) !important;
+        border-radius: 14px;
+        backdrop-filter: blur(18px);
+    }
+    .st-key-overview_details .receipt-timeline { margin: 8px 0; gap: 4px; }
+    .st-key-overview_details .receipt-timeline .s { padding: 7px 0; }
+    .st-key-overview_details [data-testid="stAlert"] { font-size: 0.85rem; }
     [data-testid="stDataFrame"] { color-scheme: dark; }
 
     [data-testid="stVerticalBlockBorderWrapper"] {
@@ -711,13 +578,30 @@ def inject_enterprise_theme():
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .stat, .pipe .seg { transition: none !important; }
+        .stat { transition: none !important; }
         .stat:hover { transform: none; }
     }
 
     .grid {
         grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)) !important;
         align-items: stretch;
+    }
+
+    @media (max-width: 600px) {
+        [data-testid="stMainBlockContainer"] {
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+            padding-top: 3rem !important;
+        }
+        .grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0.65rem;
+        }
+        .stat { padding: 0.85rem; }
+        .stat .v { font-size: 1.5rem; }
+        .ph .row > div { min-width: 0; }
+        .stButton > button, .stDownloadButton > button { min-height: 44px; }
+        section[data-testid="stSidebar"] .stButton > button { min-height: 44px !important; }
     }
 
     .stat {
@@ -792,6 +676,8 @@ def render_enterprise_sidebar(groups, session):
     <style>
     section[data-testid="stSidebar"] {
         display: block !important;
+        width: 248px !important;
+        min-width: 248px !important;
         background: rgba(14, 32, 47, 0.94) !important;
         border-right: 1px solid rgba(150, 190, 210, 0.18);
         backdrop-filter: blur(18px);
@@ -799,6 +685,12 @@ def render_enterprise_sidebar(groups, session):
 
     section[data-testid="stSidebar"] .stButton {
         display: block !important;
+    }
+
+    section[data-testid="stSidebar"][data-collapsed="true"] {
+        width: 0 !important;
+        min-width: 0 !important;
+        overflow: hidden;
     }
 
     section[data-testid="stSidebar"] .stButton > button {

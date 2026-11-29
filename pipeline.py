@@ -4,8 +4,8 @@ pipeline.py
 Everything that happens automatically the moment an inventory file is
 uploaded. No further user input is required.
 
-    merge_inventory()  replace rows matching Invoice Number + Pallet,
-                       append the rest
+    merge_inventory()  merge by Pallet + Item Number + Lot Number;
+                       update changed quantities and append new combinations
     auto_reconcile()   reconcile every open ASN, mark tallied lines as
                        Korber GRN Done, push those ASNs to AX GRN Pending,
                        auto-resolve discrepancies that now agree, raise new
@@ -24,7 +24,7 @@ import matching
 import reporting
 import schema
 from matching import nkey, now_str, run_id
-from parsing import clean, fmt_num, to_num
+from parsing import clean, to_num
 
 # Inventory rows are identified by Pallet + Item Number + Lot Number - the
 # real "line" on a pallet, since one pallet can carry more than one item
@@ -163,30 +163,16 @@ def open_asns(summary: pd.DataFrame) -> list[str]:
     return sorted({clean(a) for a in summary.loc[m, "ASN NO"] if clean(a)})
 
 
-def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
-                   asns: list[str] | None = None, note: str = "",
-                   push_ax: bool = True, make_email: bool = True,
-                   settings: dict | None = None) -> dict:
-    """
-    Reconcile, write every result back, and return what happened.
+def preview_reconcile(inv: pd.DataFrame, cfg: dict, detail_all: pd.DataFrame,
+                      summary_all: pd.DataFrame, asns: list[str] | None = None,
+                      note: str = "") -> dict:
+    """Calculate the production comparison without writing receipts or queues.
 
-    Steps
-      1. reconcile the selected ASN lines against the inventory
-      2. write ASN_DETAIL (including extra HU rows)
-      3. write ASN_SUMMARY; Korber GRN Done -> AX GRN Pending
-      4. push those ASNs into the AX_GRN queue
-      5. auto-resolve open discrepancies whose lines now tally
-      6. upsert the discrepancies still outstanding
-      7. build the mismatch email
-      8. append a RECON_LOG entry
+    Inputs are snapshots supplied by the caller. No Sheets or email calls occur.
+    ASNs without related inventory or a previous check stay awaiting inventory.
     """
     rid = run_id()
     ts = now_str()
-    settings = settings or gsheets.settings_dict()
-
-    detail_all = gsheets.get_df("ASN_DETAIL")
-    summary_all = gsheets.get_df("ASN_SUMMARY")
-
     if asns is None:
         asns = open_asns(summary_all) or sorted(
             {clean(a) for a in detail_all["ASN NO"] if clean(a)})
@@ -234,6 +220,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
         if has_asn_inventory or has_hu_inventory or previously_checked:
             ready_asns.add(asn)
 
+    result["awaiting_asns"] = [str(asn) for asn in asns if str(asn) not in ready_asns]
     sub = sub[sub["ASN NO"].astype(str).isin(ready_asns)].copy()
     asns = [asn for asn in asns if str(asn) in ready_asns]
     result["asns"] = asns
@@ -245,6 +232,40 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
     upd, extra, stats = matching.reconcile(sub, inv, cfg, rid)
     stats["inventory_rows"] = len(inv)
     summ = matching.summarise_asn(upd, extra)
+
+    result.update({"stats": stats, "detail": upd, "extra": extra,
+                   "summary": summ,
+                   "discrepancies": matching.discrepancy_rows(upd, extra, rid),
+                   "skipped": False})
+    return result
+
+
+def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
+                   asns: list[str] | None = None, note: str = "",
+                   push_ax: bool = True, make_email: bool = True,
+                   settings: dict | None = None) -> dict:
+    """
+    Reconcile, write every result back, and return what happened.
+
+    Steps
+      1. reconcile the selected ASN lines against the inventory
+      2. write ASN_DETAIL (including extra HU rows)
+      3. write ASN_SUMMARY; Korber GRN Done -> AX GRN Pending
+      4. push those ASNs into the AX_GRN queue
+      5. auto-resolve open discrepancies whose lines now tally
+      6. upsert the discrepancies still outstanding
+      7. build the mismatch email
+      8. append a RECON_LOG entry
+    """
+    settings = settings or gsheets.settings_dict()
+    summary_all = gsheets.get_df("ASN_SUMMARY")
+    result = preview_reconcile(inv, cfg, gsheets.get_df("ASN_DETAIL"),
+                               summary_all, asns, note)
+    if result["skipped"]:
+        return result
+    rid, ts, asns = result["run_id"], result["run_at"], result["asns"]
+    upd, extra = result["detail"], result["extra"]
+    stats, summ = result["stats"], result["summary"]
 
     # 2 ── ASN_DETAIL
     rows = upd.to_dict("records")
