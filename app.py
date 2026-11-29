@@ -1572,8 +1572,8 @@ elif page == "Search":
 #  PENDING LIST
 # ═══════════════════════════════════════════════════════════════════
 elif page == "Pending List":
-    hero("Pending List",
-         "Every GRN held up at Korber or AX, with the reason and a remark", "◔")
+    hero("Reports & pending",
+         "Review open holds, preserve follow-up history and export the receiving position.", "")
 
     if not pipeline.pending_enabled():
         ui.note("This page needs the PENDING sheet, which the deployed "
@@ -1585,7 +1585,9 @@ elif page == "Pending List":
 
     pend = gsheets.get_df("PENDING")
     summ = gsheets.get_df("ASN_SUMMARY")
-    asn_opts = sorted({clean(a) for a in summ["ASN NO"] if clean(a)}) \
+    asn_opts = sorted({clean(a) for a in summ.loc[
+        summ["OVERALL"] != schema.S_COMPLETE, "ASN NO"
+    ] if clean(a)}) \
         if not summ.empty else []
 
     openp = pend[pend["STATUS"].astype(str).str.upper() != schema.P_CLEARED] \
@@ -1595,24 +1597,26 @@ elif page == "Pending List":
     no_remark = int((openp["REMARK"].astype(str).str.strip() == "").sum()) \
         if not openp.empty else 0
 
-    a, b, c, d = st.columns(4)
-    kpi(a, len(openp), "Open holds", WARN if len(openp) else OK)
-    kpi(b, k_open, "Korber GRN pending", WARN)
-    kpi(c, a_open, "AX GRN pending", INFO)
-    kpi(d, no_remark, "Without a remark", DANGER if no_remark else OK,
-        "add a reason so the list stays useful" if no_remark else "all annotated")
+    ui.stats([
+        {"value": len(openp), "label": "Open holds", "tone": "warn"},
+        {"value": k_open, "label": "Korber holds", "tone": "warn"},
+        {"value": a_open, "label": "AX holds", "tone": "info"},
+        {"value": int(summ["OVERALL"].eq(schema.S_COMPLETE).sum()) if not summ.empty else 0,
+         "label": "Completed ASNs", "tone": "ok"},
+    ], cols=4)
+    if no_remark:
+        st.caption(f"{no_remark} open hold(s) need an operator remark.")
 
-    ui.section("Raise or update a hold",
-               "The reconciliation keeps this list current on its own. Add a "
-               "remark here so the reason is recorded against the ASN.")
-    with st.form("raise_pending"):
+    with st.expander("Add or update hold / follow-up", expanded=False), st.form("raise_pending"):
+        st.caption("Reconciliation maintains automatic holds. Remarks record follow-up; "
+                   "they do not change receipt completion.")
         c1, c2 = st.columns(2)
         r_asn = c1.selectbox("ASN", asn_opts or ["—"])
         r_stage = c2.selectbox("Stage", [schema.STAGE_KORBER, schema.STAGE_AX])
         c1, c2 = st.columns(2)
         reasons = schema.PENDING_REASONS.get(r_stage, ["Other"])
         r_reason = c1.selectbox("Reason", reasons)
-        r_prio = c2.selectbox("Priority", ["Normal", "High", "Low"])
+        r_prio = c2.selectbox("Priority", schema.PRIORITIES)
         r_remark = st.text_area("Remark", height=80,
                                 placeholder="What is holding it up and what "
                                             "happens next")
@@ -1629,7 +1633,7 @@ elif page == "Pending List":
                 st.success(f"{r_asn} recorded as pending at {r_stage}.")
                 st.rerun()
 
-    ui.section("The register")
+    ui.section("Pending register", "Filter open work or review cleared hold history.")
     c1, c2, c3 = st.columns(3)
     f_stage = c1.multiselect("Stage", [schema.STAGE_KORBER, schema.STAGE_AX])
     f_stat = c2.multiselect("Status", [schema.P_OPEN, schema.P_CLEARED],
@@ -1705,6 +1709,9 @@ elif page == "Pending List":
 
     ui.section("Finalize summary report",
                "Pending, discrepancies and completed ASNs in one workbook.")
+    st.caption(f"Prepared by: {SS['user'] or 'Select an operator'}")
+    st.caption("Includes Overview, Pending, Pending register, Discrepancies, "
+               "Completed, All ASN and Line details.")
     st.download_button(
         "Download the finalize report", finalize_bytes(),
         file_name=f"Finalize_Summary_{date.today():%Y%m%d}.xlsx",
@@ -2096,8 +2103,8 @@ elif page == "Email":
 #  AX GRN
 # ═══════════════════════════════════════════════════════════════════
 elif page == "AX GRN":
-    hero("AX GRN",
-         "Korber GRN done → AX GRN pending → AX GRN done → fully complete", "✓")
+    hero("AX Posting",
+         "Review the posting queue and record completed AX receipts.", "")
 
     # ── attachments — quick pointer to the dedicated page ──
     if storage.enabled():
@@ -2118,11 +2125,11 @@ elif page == "AX GRN":
     done = ax[ax["AX GRN"] == schema.AX_DONE]
 
     a, b, c = st.columns(3)
-    kpi(a, len(pend), "Awaiting AX GRN", INFO)
-    kpi(b, len(done), "AX GRN done", OK)
-    kpi(c, fmt_num(pend["TOTAL QTY"].map(to_num).sum()), "Quantity pending")
+    kpi(a, len(pend), "Awaiting AX posting", INFO)
+    kpi(b, len(done), "Fully complete", OK)
+    kpi(c, int(pend["TOTAL LINES"].map(to_num).sum()), "Lines pending")
 
-    ui.section("Awaiting AX GRN")
+    ui.section("Posting queue", "Matched receipts and explicitly recorded variance overrides.")
     if pend.empty:
         st.success("Nothing pending.")
     else:
@@ -2173,11 +2180,16 @@ elif page == "AX GRN":
                               "System issue.")
                     st.rerun()
 
-        ui.section("Mark as done in AX")
-        c1, c2, c3 = st.columns([2, 1, 1])
-        sel = c1.multiselect("ASNs", list(pend["ASN NO"].astype(str)))
-        ax_no = c2.text_input("AX GRN number", "")
-        ax_dt = c3.date_input("AX GRN date", value=date.today())
+        ui.section("Record completed AX posting",
+                   "Use the actual reference after posting has been completed in AX.")
+        sel = st.multiselect("ASNs", list(pend["ASN NO"].astype(str)))
+        c2, c3 = st.columns(2)
+        ax_no = c2.text_input("AX GRN reference *", "", placeholder="Actual AX reference")
+        ax_dt = c3.date_input("Posting date", value=date.today())
+        st.info("This records a completed AX posting. It does not post to AX automatically.")
+        ax_confirm = st.checkbox("I confirm the selected ASNs have been posted in AX.",
+                                 key="ax_completion_confirm")
+        st.caption(f"Recorded by: {SS['user'] or 'Select an operator in the sidebar'}")
 
         # ── the invoice attachment(s) for whichever ASN(s) are picked
         #    above, right where the AX GRN is actually being updated ──
@@ -2206,7 +2218,8 @@ elif page == "AX GRN":
                                    unsafe_allow_html=True)
                         attachment_download(cc, r, "ax_att_dl")
 
-        if st.button("Mark AX GRN done", type="primary", disabled=not sel):
+        if st.button("Record AX completion", type="primary",
+                     disabled=not (sel and ax_no.strip() and ax_confirm and SS["user"])):
             # Validate current Korber state before completing AX.
             latest_summary = gsheets.get_df("ASN_SUMMARY")
             blocked_asns = []
