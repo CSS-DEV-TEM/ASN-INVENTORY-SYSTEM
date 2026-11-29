@@ -890,226 +890,245 @@ elif page == "ASN Upload":
 
     if SS["parsed_asn"]:
         st.markdown("---")
-        ui.section("Review and confirm",
-                   "Check the line count and mapped columns before saving.", 2)
+        review_panel, guidance_panel = st.columns([2.3, 1], gap="large")
+        with guidance_panel:
+            with st.container(border=True):
+                st.markdown("### After saving")
+                st.markdown("**1. ASN recorded**")
+                st.caption("Expected goods and line details are saved together.")
+                st.markdown("**2. Awaiting inventory**")
+                st.caption("New ASNs wait until relevant inventory arrives.")
+                st.markdown("**3. Inventory comparison**")
+                st.caption("HU, quantity, item, lot and ASN are compared.")
+                st.markdown("**4. AX posting**")
+                st.caption("Matched receipts move to the AX queue. Completion is recorded after posting in AX.")
+            with st.container(border=True):
+                st.markdown("**What gets saved**")
+                st.write("ASN summary")
+                st.write("ASN line details")
+                st.caption("Existing ASN statuses are preserved when corrected files are imported.")
+        with review_panel:
+            ui.section("Review and confirm",
+                       "Check the line count and mapped columns before saving.", 2)
 
-        total_rows, all_ok = 0, True
-        for fname, p in SS["parsed_asn"].items():
-            df, meta = p["df"], p["meta"]
-            with st.expander(f"{fname}  ·  {p['sheet']}  ·  {len(df)} lines  ·  "
-                             f"{len(p['images'])} image(s)", expanded=True):
-                if meta.get("error"):
-                    st.error(meta["error"])
-                    all_ok = False
-                    continue
-                total_rows += len(df)
-                asns = sorted({clean(a) for a in df["ASN_NO"] if clean(a)})
-                ui.stats([
-                    {"value": len(asns), "label": "ASNs"},
-                    {"value": len(df), "label": "Lines"},
-                    {"value": df["HU_ID"].map(clean).nunique(), "label": "Handling units"},
-                ], cols=3)
-                summary_tab, lines_tab, mapping_tab = st.tabs([
-                    "ASN summary", "Line details", "Column mapping"
-                ])
-                with summary_tab:
-                    preview = df.copy()
-                    preview["QTY"] = preview["QTY"].map(to_num)
-                    summary_preview = preview.groupby(
-                        ["ASN_NO", "UOM"], dropna=False, sort=False
-                    ).agg(Lines=("ASN_NO", "size"), Expected_quantity=("QTY", "sum")).reset_index()
-                    show(summary_preview.rename(columns={
-                        "ASN_NO": "ASN number", "Expected_quantity": "Expected quantity"
-                    }))
-                    st.caption("Quantities are shown separately for each unit of measure.")
-                with lines_tab:
-                    show(df.head(50))
-                    if len(df) > 50:
-                        st.caption(f"Previewing the first 50 of {len(df)} lines.")
-                with mapping_tab:
-                    st.caption(f"Header row: {meta['header_row']}")
-                    st.write(meta["mapped"])
-                    if meta["unmapped"]:
-                        st.caption("Columns not imported: " + ", ".join(meta["unmapped"]))
-                missing_hus = df["HU_ID"].map(clean).eq("").sum()
-                if missing_hus:
-                    st.warning(f"{missing_hus} line(s) have no HU. Review the source before saving.")
-                else:
-                    st.success("Every imported line has a handling unit.")
-                if p["images"]:
-                    st.caption(f"{len(p['images'])} embedded image(s):")
-                    cols = st.columns(min(5, len(p["images"])))
-                    for i, im in enumerate(p["images"][:5]):
-                        cols[i].image(im["data"],
-                                      caption=f"{im['name']} ({im['size_kb']} KB)",
-                                      width="stretch")
-
-        # ── attachments (images / PDFs / Excel) uploaded to Cloudflare R2 ──
-        all_asns = sorted({clean(a) for p in SS["parsed_asn"].values()
-                           for a in p["df"].get("ASN_NO", []) if clean(a)})
-        attach_files, attach_asns, attach_invoice = [], [], ""
-        if storage.enabled():
-            with st.expander("📎 Attach images / PDFs / Excel for this ASN (optional)",
-                             expanded=False):
-                attach_files = st.file_uploader(
-                    "Photos, scanned invoice, delivery note, packing list, etc.",
-                    type=["jpg", "jpeg", "png", "webp", "pdf",
-                          "xlsx", "xls", "xlsm"],
-                    accept_multiple_files=True, key="asn_attach_up")
-                attach_asns = st.multiselect(
-                    "Attach to ASN No", all_asns,
-                    default=all_asns[:1] if len(all_asns) == 1 else [])
-                attach_invoice = st.text_input(
-                    "Invoice Number (optional — lets AX GRN find these "
-                    "files by invoice as well as by ASN No)",
-                    key="asn_attach_inv")
-                if attach_files and not attach_asns:
-                    st.warning("Pick at least one ASN No above so these "
-                               "files can be found again later.")
-        else:
-            st.caption("Original document storage is not connected. "
-                       "ASN data can still be imported; attachments are optional.")
-
-        # ── block duplicate ASN uploads ──
-        existing_summary = gsheets.get_df("ASN_SUMMARY")
-        existing_asns = set(existing_summary["ASN NO"].astype(str)) \
-            if not existing_summary.empty else set()
-        dup_asns = sorted(set(all_asns) & existing_asns)
-        allow_dup = True
-        if dup_asns:
-            allow_dup = False
-            ui.note(
-                f"{len(dup_asns)} ASN No already exist in the system: "
-                + ", ".join(f"{x}" for x in dup_asns[:15])
-                + (" …" if len(dup_asns) > 15 else "")
-                + ". Duplicate ASN uploads are blocked so lines are not "
-                  "double-counted.",
-                "Duplicate ASN No detected", "danger")
-            allow_dup = st.checkbox(
-                "These are corrected files for the same ASN — update the "
-                "existing record instead of blocking")
-
-        ui.section("Save ASN", "Save the expected goods and their line details.", 3)
-        with st.expander("Advanced import options", expanded=False):
-            targets = st.multiselect("Records to save", ["ASN_SUMMARY", "ASN_DETAIL"],
-                                     default=["ASN_SUMMARY", "ASN_DETAIL"])
-
-        confirm = st.checkbox(
-            f"I have reviewed {len(all_asns)} ASN(s) and {total_rows} line(s).")
-        st.caption("New ASNs start as Awaiting Inventory. Existing receipt statuses are preserved.")
-
-        cA, cB = st.columns([1, 1])
-        if cA.button(f"Save {len(all_asns)} ASN(s)", type="primary",
-                     disabled=not (confirm and targets and all_ok and allow_dup)):
-            ts = now_str()
-            user = SS["user"] or "unknown"
-            det_rows = []
-
+            total_rows, all_ok = 0, True
             for fname, p in SS["parsed_asn"].items():
-                df, sheet = p["df"], p["sheet"]
-                if df.empty:
-                    continue
-                for _, r in df.iterrows():
-                    asn = clean(r["ASN_NO"])
-                    hu = clean(r["HU_ID"])
-                    uid = f"{nkey(asn)}|{nkey(hu) or 'L' + clean(r['ASN_LINE'])}"
-                    det_rows.append({
-                        "LINE UID": uid,
-                        "ASN NO": asn, "ASN LINE": clean(r["ASN_LINE"]),
-                        "CLIENT CODE": clean(r["CLIENT_CODE"]),
-                        "ITEM NUMBER": clean(r["ITEM_NUMBER"]), "HU ID": hu,
-                        "SUPPLIER HU": clean(r["SUPPLIER_HU"]),
-                        "LOT NUMBER": clean(r["LOT_NUMBER"]),
-                        "QTY": clean(r["QTY"]), "UOM": clean(r["UOM"]),
-                        "S UOM": clean(r["S_UOM"]), "S QTY": clean(r["S_QTY"]),
-                        "PO NUMBER": clean(r["PO_NUMBER"]),
-                        "PO LINE": clean(r["PO_LINE"]),
-                        "PACKAGE TYPE": clean(r["PACKAGE_TYPE"]),
-                        "VENDOR CODE": clean(r["VENDOR_CODE"]),
-                        "GROSS WEIGHT": clean(r["GROSS_WEIGHT"]),
-                        "NET WEIGHT": clean(r["NET_WEIGHT"]),
-                        "COLOR": clean(r["COLOR"]), "TYPE QC": clean(r["TYPE_QC"]),
-                        "SUPPLIER DESC": clean(r["SUPPLIER_DESC"]),
-                        "UPLOAD DATE": ts, "UPLOADED BY": user,
-                        "SOURCE FILE": fname, "SOURCE SHEET": sheet,
-                        "MATCH STATUS": "", "KORBER GRN": schema.K_PENDING,
-                        "AX GRN": schema.AX_NA, "REMARK": "",
-                    })
+                df, meta = p["df"], p["meta"]
+                with st.expander(f"{fname}  ·  {p['sheet']}  ·  {len(df)} lines  ·  "
+                                 f"{len(p['images'])} image(s)", expanded=True):
+                    if meta.get("error"):
+                        st.error(meta["error"])
+                        all_ok = False
+                        continue
+                    total_rows += len(df)
+                    asns = sorted({clean(a) for a in df["ASN_NO"] if clean(a)})
+                    ui.stats([
+                        {"value": len(asns), "label": "ASNs"},
+                        {"value": len(df), "label": "Lines"},
+                        {"value": df["HU_ID"].map(clean).nunique(), "label": "Handling units"},
+                    ], cols=3)
+                    summary_tab, lines_tab, mapping_tab = st.tabs([
+                        "ASN summary", "Line details", "Column mapping"
+                    ])
+                    with summary_tab:
+                        preview = df.copy()
+                        preview["QTY"] = preview["QTY"].map(to_num)
+                        summary_preview = preview.groupby(
+                            ["ASN_NO", "UOM"], dropna=False, sort=False
+                        ).agg(Lines=("ASN_NO", "size"), Expected_quantity=("QTY", "sum")).reset_index()
+                        show(summary_preview.rename(columns={
+                            "ASN_NO": "ASN number", "Expected_quantity": "Expected quantity"
+                        }))
+                        st.caption("Quantities are shown separately for each unit of measure.")
+                    with lines_tab:
+                        show(df.head(50))
+                        if len(df) > 50:
+                            st.caption(f"Previewing the first 50 of {len(df)} lines.")
+                    with mapping_tab:
+                        st.caption(f"Header row: {meta['header_row']}")
+                        show(pd.DataFrame(meta["mapped"].items(),
+                                          columns=["Excel column", "Imported field"]))
+                        if meta["unmapped"]:
+                            st.caption("Columns not imported: " + ", ".join(meta["unmapped"]))
+                    missing_hus = df["HU_ID"].map(clean).eq("").sum()
+                    if missing_hus:
+                        st.warning(f"{missing_hus} line(s) have no HU. Review the source before saving.")
+                    else:
+                        st.success("Every imported line has a handling unit.")
+                    if p["images"]:
+                        st.caption(f"{len(p['images'])} embedded image(s):")
+                        cols = st.columns(min(5, len(p["images"])))
+                        for i, im in enumerate(p["images"][:5]):
+                            cols[i].image(im["data"],
+                                          caption=f"{im['name']} ({im['size_kb']} KB)",
+                                          width="stretch")
 
-            det = pd.DataFrame(det_rows).reindex(
-                columns=schema.ASN_DETAIL_HEADERS).fillna("")
+            # ── attachments (images / PDFs / Excel) uploaded to Cloudflare R2 ──
+            all_asns = sorted({clean(a) for p in SS["parsed_asn"].values()
+                               for a in p["df"].get("ASN_NO", []) if clean(a)})
+            attach_files, attach_asns, attach_invoice = [], [], ""
+            if storage.enabled():
+                with st.expander("📎 Attach images / PDFs / Excel for this ASN (optional)",
+                                 expanded=False):
+                    attach_files = st.file_uploader(
+                        "Photos, scanned invoice, delivery note, packing list, etc.",
+                        type=["jpg", "jpeg", "png", "webp", "pdf",
+                              "xlsx", "xls", "xlsm"],
+                        accept_multiple_files=True, key="asn_attach_up")
+                    attach_asns = st.multiselect(
+                        "Attach to ASN No", all_asns,
+                        default=all_asns[:1] if len(all_asns) == 1 else [])
+                    attach_invoice = st.text_input(
+                        "Invoice Number (optional — lets AX GRN find these "
+                        "files by invoice as well as by ASN No)",
+                        key="asn_attach_inv")
+                    if attach_files and not attach_asns:
+                        st.warning("Pick at least one ASN No above so these "
+                                   "files can be found again later.")
+            else:
+                st.caption("Original document storage is not connected. "
+                           "ASN data can still be imported; attachments are optional.")
 
-            with st.spinner("Writing to the Google Sheet..."):
-                if "ASN_DETAIL" in targets and not det.empty:
-                    a, u = gsheets.upsert("ASN_DETAIL", det.to_dict("records"))
-                    st.success(f"ASN_DETAIL - {a} added, {u} updated")
+            # ── block duplicate ASN uploads ──
+            existing_summary = gsheets.get_df("ASN_SUMMARY")
+            existing_asns = set(existing_summary["ASN NO"].astype(str)) \
+                if not existing_summary.empty else set()
+            dup_asns = sorted(set(all_asns) & existing_asns)
+            allow_dup = True
+            if dup_asns:
+                allow_dup = False
+                ui.note(
+                    f"{len(dup_asns)} ASN No already exist in the system: "
+                    + ", ".join(f"{x}" for x in dup_asns[:15])
+                    + (" …" if len(dup_asns) > 15 else "")
+                    + ". Duplicate ASN uploads are blocked so lines are not "
+                      "double-counted.",
+                    "Duplicate ASN No detected", "danger")
+                allow_dup = st.checkbox(
+                    "These are corrected files for the same ASN — update the "
+                    "existing record instead of blocking")
 
-                if "ASN_SUMMARY" in targets and not det.empty:
-                    summ = matching.summarise_asn(det)
-                    # An ASN that has already been reconciled keeps its status;
-                    # only newly seen ASNs start at NEW, otherwise re-uploading
-                    # a document would reset a completed GRN back to the start.
-                    known = gsheets.get_df("ASN_SUMMARY")
-                    seen = set(known["ASN NO"].astype(str)) if not known.empty else set()
-                    fresh = ~summ["ASN NO"].astype(str).isin(seen)
-                    summ.loc[fresh, "AX GRN"] = schema.AX_NA
-                    summ.loc[fresh, "OVERALL"] = schema.S_AWAITING_INVENTORY
-                    summ.loc[fresh, "STATUS"] = schema.S_AWAITING_INVENTORY
-                    for col in ("AX GRN", "OVERALL", "STATUS", "KORBER GRN"):
-                        summ.loc[~fresh, col] = ""      # blank leaves the sheet value
-                    a, u = gsheets.upsert("ASN_SUMMARY", summ.to_dict("records"))
-                    st.success(f"ASN_SUMMARY - {a} added, {u} updated")
-                    if (~fresh).any():
-                        st.caption(f"{int((~fresh).sum())} ASN(s) already existed - "
-                                   f"their GRN status was left untouched.")
+            ui.section("Save ASN", "Save the expected goods and their line details.", 3)
+            with st.expander("Advanced import options", expanded=False):
+                targets = st.multiselect("Records to save", ["ASN_SUMMARY", "ASN_DETAIL"],
+                                         default=["ASN_SUMMARY", "ASN_DETAIL"])
 
-                if attach_files and attach_asns:
-                    up_rows, failed = [], []
-                    for f in attach_files:
-                        b = f.getvalue()
-                        ftype = attach_file_type(f.name)
-                        for asn in attach_asns:
-                            try:
-                                key = storage.object_key(asn, f.name)
-                                if ftype in ("PDF", "EXCEL"):
-                                    # Lossless gzip - documents shrink well
-                                    # and download_decompressed() hands
-                                    # back the exact original bytes.
-                                    url, _ = storage.upload_compressed(b, key, f.type)
-                                else:
-                                    # Images: uploaded as-is so thumbnails
-                                    # keep working straight off the URL.
-                                    url = storage.upload(b, key, f.type)
-                                up_rows.append({
-                                    "ATTACH ID": uuid.uuid4().hex[:10].upper(),
-                                    "ASN NO": asn,
-                                    "INVOICE NUMBER": clean(attach_invoice),
-                                    "FILE NAME": f.name,
-                                    "FILE TYPE": ftype,
-                                    "FILE URL": url,
-                                    "SIZE KB": round(len(b) / 1024, 1),
-                                    "UPLOADED AT": ts, "UPLOADED BY": user,
-                                    "NOTE": "",
-                                })
-                            except Exception as e:
-                                failed.append(f"{f.name}: {e}")
-                    if up_rows:
-                        gsheets.upsert("ATTACHMENTS", up_rows)
-                        st.success(f"📎 {len(up_rows)} attachment(s) uploaded "
-                                   "to Cloudflare R2 and linked.")
-                    if failed:
-                        st.error("Some attachments failed to upload:\n\n"
-                                 + "\n".join(f"- {x}" for x in failed))
+            confirm = st.checkbox(
+                f"I have reviewed {len(all_asns)} ASN(s) and {total_rows} line(s).")
+            st.caption("New ASNs start as Awaiting Inventory. Existing receipt statuses are preserved.")
 
-            SS["parsed_asn"] = {}
-            st.info("Next: upload the Korber inventory - reconciliation runs "
-                    "automatically from there.")
-            ui.celebrate(f"{total_rows} line(s) saved to Google Sheets",
-                        f"{', '.join(targets)}")
+            cA, cB = st.columns([1, 1])
+            if cA.button(f"Save {len(all_asns)} ASN(s)", type="primary",
+                         disabled=not (confirm and targets and all_ok and allow_dup)):
+                ts = now_str()
+                user = SS["user"] or "unknown"
+                det_rows = []
 
-        if cB.button("Clear"):
-            SS["parsed_asn"] = {}
-            st.rerun()
+                for fname, p in SS["parsed_asn"].items():
+                    df, sheet = p["df"], p["sheet"]
+                    if df.empty:
+                        continue
+                    for _, r in df.iterrows():
+                        asn = clean(r["ASN_NO"])
+                        hu = clean(r["HU_ID"])
+                        uid = f"{nkey(asn)}|{nkey(hu) or 'L' + clean(r['ASN_LINE'])}"
+                        det_rows.append({
+                            "LINE UID": uid,
+                            "ASN NO": asn, "ASN LINE": clean(r["ASN_LINE"]),
+                            "CLIENT CODE": clean(r["CLIENT_CODE"]),
+                            "ITEM NUMBER": clean(r["ITEM_NUMBER"]), "HU ID": hu,
+                            "SUPPLIER HU": clean(r["SUPPLIER_HU"]),
+                            "LOT NUMBER": clean(r["LOT_NUMBER"]),
+                            "QTY": clean(r["QTY"]), "UOM": clean(r["UOM"]),
+                            "S UOM": clean(r["S_UOM"]), "S QTY": clean(r["S_QTY"]),
+                            "PO NUMBER": clean(r["PO_NUMBER"]),
+                            "PO LINE": clean(r["PO_LINE"]),
+                            "PACKAGE TYPE": clean(r["PACKAGE_TYPE"]),
+                            "VENDOR CODE": clean(r["VENDOR_CODE"]),
+                            "GROSS WEIGHT": clean(r["GROSS_WEIGHT"]),
+                            "NET WEIGHT": clean(r["NET_WEIGHT"]),
+                            "COLOR": clean(r["COLOR"]), "TYPE QC": clean(r["TYPE_QC"]),
+                            "SUPPLIER DESC": clean(r["SUPPLIER_DESC"]),
+                            "UPLOAD DATE": ts, "UPLOADED BY": user,
+                            "SOURCE FILE": fname, "SOURCE SHEET": sheet,
+                            "MATCH STATUS": "", "KORBER GRN": schema.K_PENDING,
+                            "AX GRN": schema.AX_NA, "REMARK": "",
+                        })
+
+                det = pd.DataFrame(det_rows).reindex(
+                    columns=schema.ASN_DETAIL_HEADERS).fillna("")
+
+                with st.spinner("Writing to the Google Sheet..."):
+                    if "ASN_DETAIL" in targets and not det.empty:
+                        a, u = gsheets.upsert("ASN_DETAIL", det.to_dict("records"))
+                        st.success(f"ASN_DETAIL - {a} added, {u} updated")
+
+                    if "ASN_SUMMARY" in targets and not det.empty:
+                        summ = matching.summarise_asn(det)
+                        # An ASN that has already been reconciled keeps its status;
+                        # only newly seen ASNs start at NEW, otherwise re-uploading
+                        # a document would reset a completed GRN back to the start.
+                        known = gsheets.get_df("ASN_SUMMARY")
+                        seen = set(known["ASN NO"].astype(str)) if not known.empty else set()
+                        fresh = ~summ["ASN NO"].astype(str).isin(seen)
+                        summ.loc[fresh, "AX GRN"] = schema.AX_NA
+                        summ.loc[fresh, "OVERALL"] = schema.S_AWAITING_INVENTORY
+                        summ.loc[fresh, "STATUS"] = schema.S_AWAITING_INVENTORY
+                        for col in ("AX GRN", "OVERALL", "STATUS", "KORBER GRN"):
+                            summ.loc[~fresh, col] = ""      # blank leaves the sheet value
+                        a, u = gsheets.upsert("ASN_SUMMARY", summ.to_dict("records"))
+                        st.success(f"ASN_SUMMARY - {a} added, {u} updated")
+                        if (~fresh).any():
+                            st.caption(f"{int((~fresh).sum())} ASN(s) already existed - "
+                                       f"their GRN status was left untouched.")
+
+                    if attach_files and attach_asns:
+                        up_rows, failed = [], []
+                        for f in attach_files:
+                            b = f.getvalue()
+                            ftype = attach_file_type(f.name)
+                            for asn in attach_asns:
+                                try:
+                                    key = storage.object_key(asn, f.name)
+                                    if ftype in ("PDF", "EXCEL"):
+                                        # Lossless gzip - documents shrink well
+                                        # and download_decompressed() hands
+                                        # back the exact original bytes.
+                                        url, _ = storage.upload_compressed(b, key, f.type)
+                                    else:
+                                        # Images: uploaded as-is so thumbnails
+                                        # keep working straight off the URL.
+                                        url = storage.upload(b, key, f.type)
+                                    up_rows.append({
+                                        "ATTACH ID": uuid.uuid4().hex[:10].upper(),
+                                        "ASN NO": asn,
+                                        "INVOICE NUMBER": clean(attach_invoice),
+                                        "FILE NAME": f.name,
+                                        "FILE TYPE": ftype,
+                                        "FILE URL": url,
+                                        "SIZE KB": round(len(b) / 1024, 1),
+                                        "UPLOADED AT": ts, "UPLOADED BY": user,
+                                        "NOTE": "",
+                                    })
+                                except Exception as e:
+                                    failed.append(f"{f.name}: {e}")
+                        if up_rows:
+                            gsheets.upsert("ATTACHMENTS", up_rows)
+                            st.success(f"📎 {len(up_rows)} attachment(s) uploaded "
+                                       "to Cloudflare R2 and linked.")
+                        if failed:
+                            st.error("Some attachments failed to upload:\n\n"
+                                     + "\n".join(f"- {x}" for x in failed))
+
+                SS["parsed_asn"] = {}
+                st.info("Next: upload the Korber inventory - reconciliation runs "
+                        "automatically from there.")
+                ui.celebrate(f"{total_rows} line(s) saved to Google Sheets",
+                            f"{', '.join(targets)}")
+
+            if cB.button("Clear"):
+                SS["parsed_asn"] = {}
+                st.rerun()
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1124,7 +1143,8 @@ elif page == "Inventory":
     auto_push = gsheets.setting_bool(s, "AUTO_PUSH_AX")
     auto_mail = gsheets.setting_bool(s, "AUTO_EMAIL")
 
-    st.caption(
+    with st.expander("How inventory updates work"):
+      st.caption(
         f"Merge rule: matched by **Pallet + Item Number + Lot Number**. A "
         f"pallet/item/lot not already in the sheet is added; one already "
         f"there is only updated when its **Actual Qty** in the upload has "
@@ -1141,6 +1161,28 @@ elif page == "Inventory":
         b = f.getvalue()
         sheets = parsing.list_sheets(b)
         sheet = st.selectbox("Worksheet", sheets, key="inv_sheet")
+
+        preview_requested = st.button("Preview report", key="inv_preview")
+        preview_key = (f.name, sheet, b)
+        if preview_requested:
+            preview_df, preview_meta = parsing.parse_inventory(b, sheet)
+            SS["inventory_preview"] = (preview_key, preview_df, preview_meta)
+        preview = SS.get("inventory_preview")
+        if preview and preview[0] == preview_key:
+            preview_df, preview_meta = preview[1:]
+            if preview_meta.get("error"):
+                st.error(preview_meta["error"])
+            else:
+                ui.section("Report preview", "Review the source before updating stored inventory.")
+                ui.stats([
+                    {"value": f"{len(preview_df):,}", "label": "Report rows"},
+                    {"value": f"{preview_df['PALLET'].nunique():,}", "label": "Unique pallets"},
+                ], cols=2)
+                show(preview_df.head(20))
+                st.caption("First 20 rows. Preview does not save or reconcile inventory.")
+                with st.expander("Imported columns"):
+                    show(pd.DataFrame(preview_meta["mapped"].items(),
+                                      columns=["Excel column", "Imported field"]))
 
         if st.button("Upload & compare", type="primary"):
             df, meta = parsing.parse_inventory(b, sheet)
@@ -1275,7 +1317,8 @@ elif page == "Inventory":
         kpi(a, len(inv_sheet), "Rows")
         kpi(b, inv_sheet["PALLET"].nunique(), "Pallets")
         kpi(c, inv_sheet["INVOICE NUMBER"].nunique(), "Invoices")
-        kpi(d, fmt_num(inv_sheet["ACTUAL QTY"].map(to_num).sum()), "Total quantity")
+        kpi(d, inv_sheet["UOM"].replace("", pd.NA).nunique(), "Units of measure")
+        st.caption("Inventory quantities remain attached to their units of measure in the table below.")
         show(inv_sheet.head(300))
 
 
@@ -2160,7 +2203,15 @@ elif page == "AX GRN":
                     "PUSHED AT", "PUSHED BY"]
             if storage.enabled():
                 cols.insert(1, "📎 FILES")
-            show(pick(view, cols))
+            compact_queue = view.reindex(columns=["ASN NO", "KORBER GRN NO", "TOTAL LINES"]).rename(
+                columns={"ASN NO": "ASN", "KORBER GRN NO": "Korber reference", "TOTAL LINES": "Lines"}
+            )
+            compact_queue["Posting route"] = view.get(
+                "OVERRIDE", pd.Series("", index=view.index)
+            ).map(lambda value: "Approved variance" if clean(value).upper() == "Y" else "Matched receipt")
+            show(compact_queue)
+            with st.expander("Queue references, remarks and attachments"):
+                show(pick(view, cols))
 
             if pipeline.pending_enabled():
                 with st.expander("🚩 Flag an AX System issue", expanded=False):
@@ -2315,7 +2366,7 @@ elif page == "AX GRN":
         blocked = sorted({clean(a) for a in summ_all.loc[m, "ASN NO"] if clean(a)})
 
     if not blocked:
-        st.caption("Every ASN with an outstanding issue is already in the queue.")
+        st.caption("No additional receipts are eligible for a variance override.")
     else:
         disc_all = gsheets.get_df("DISCREPANCY")
         open_counts = {}
@@ -2380,7 +2431,11 @@ elif page == "AX GRN":
                 st.rerun()
 
     ui.section("Fully complete")
-    show(done)
+    completed_columns = [c for c in ["ASN NO", "AX GRN NO", "AX GRN DATE", "TOTAL LINES"]
+                         if c in done.columns]
+    show(done[completed_columns])
+    with st.expander("Completed receipt details"):
+        show(done)
 
     c1, c2 = st.columns(2)
     c1.download_button(
@@ -2480,8 +2535,27 @@ elif page == "Dashboard":
     else:
         queue_col, detail_col = st.columns([1.7, 1], gap="large")
         with queue_col:
-            show(pick(need, ["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES",
-                            "STATUS", "KORBER GRN", "AX GRN", "OVERALL"]), height=260)
+            compact = pd.DataFrame(index=need.index)
+            compact["ASN"] = need["ASN NO"]
+            compact["Supplier"] = need["VENDOR CODE"]
+            compact["Matched"] = need["MATCHED LINES"].map(
+                lambda value: str(int(to_num(value)))
+            ) + " / " + need["TOTAL LINES"].map(lambda value: str(int(to_num(value))))
+            compact["Receipt status"] = need.apply(
+                lambda row: (
+                    "Fully complete" if row["OVERALL"] == schema.S_COMPLETE else
+                    "Awaiting inventory" if row["STATUS"] == schema.S_AWAITING_INVENTORY else
+                    "Ready for AX" if row["KORBER GRN"] == schema.K_DONE else
+                    "Needs attention"
+                ), axis=1,
+            )
+            st.dataframe(compact, hide_index=True, width="stretch", height=260,
+                         column_config={
+                             "ASN": st.column_config.TextColumn(width="medium"),
+                             "Supplier": st.column_config.TextColumn(width="small"),
+                             "Matched": st.column_config.TextColumn(width="small"),
+                             "Receipt status": st.column_config.TextColumn(width="medium"),
+                         })
         with detail_col:
             selected_asn = st.selectbox("View ASN details", need["ASN NO"].astype(str).tolist(),
                                         key="overview_asn")

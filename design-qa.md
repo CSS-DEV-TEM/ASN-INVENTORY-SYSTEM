@@ -24,10 +24,11 @@ generated logos.
 
 ## Remaining before visual sign-off
 
-- P2: Queue columns require horizontal scrolling at the current desktop width;
-  simplify the operator-facing table columns and improve readable status labels.
-- P2: ASN Upload review and Inventory result states still need file-preview browser coverage.
-- P2: Recheck the AX side-by-side layout after the current refactor, including narrow widths.
+- Verified: compact Overview and AX queue columns fit the desktop view.
+- Verified: ASN preview shows 2 ASNs / 32 lines / 32 handling units and duplicate protection.
+- Verified: read-only Inventory preview shows 2,944 rows / 2,944 pallets from the sample file.
+- Verified: AX form at 1,280px uses side-by-side queue and form; at 820px fields stack.
+- Verified: AX completion remains disabled without reference, confirmation and operator.
 - P2: Capture the same viewport/state as the approved references and perform a combined
   reference-versus-implementation comparison. This has not yet been done.
 - P3: Streamlit-native controls differ from the raster concepts; keep functional controls

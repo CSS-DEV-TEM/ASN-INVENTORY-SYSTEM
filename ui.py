@@ -477,7 +477,8 @@ def receipt_details(row):
     overall = str(row.get("OVERALL", ""))
     korber_done = str(row.get("KORBER GRN", "")) == schema.K_DONE
     ax_done = str(row.get("AX GRN", "")) == schema.AX_DONE
-    waiting = str(row.get("STATUS", "")) == schema.S_AWAITING_INVENTORY
+    waiting = (str(row.get("STATUS", "")) == schema.S_AWAITING_INVENTORY
+               or not str(row.get("LAST RECON", "")).strip())
     stages = [
         ("ASN", "Saved", "ok"),
         ("Inventory", "Awaiting inventory" if waiting else "Compared", "muted" if waiting else "info"),
