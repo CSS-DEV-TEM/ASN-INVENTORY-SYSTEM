@@ -362,9 +362,9 @@ def stats(items: list[dict], cols: int | None = None):
         c = TONES.get(it.get("tone", ""), "")
         edge = f'<div class="edge" style="background:{c}"></div>' if c else ""
         vcol = f'color:{c}' if c else ""
-        cells += (f'<div class="stat">{edge}'
-                  f'<div class="v" style="{vcol}">{esc(it["value"])}</div>'
+        cells += (f'<div class="stat" style="--stat-tone:{c or INK_2}">{edge}'
                   f'<div class="l">{esc(it["label"])}</div>'
+                  f'<div class="v" style="{vcol}">{esc(it["value"])}</div>'
                   + (f'<div class="n">{esc(it["note"])}</div>' if it.get("note") else "")
                   + '</div>')
     st.markdown(f'<div class="grid g{n}">{cells}</div>', unsafe_allow_html=True)
@@ -503,19 +503,19 @@ def inject_enterprise_theme():
     st.markdown("""
     <style>
     :root {
-        --efl-bg: #081320;
-        --efl-panel: #101e2e;
+        --efl-bg: #06131d;
+        --efl-panel: #102837;
         --efl-text: #eef4fa;
         --efl-muted: #a8b8ca;
         --efl-accent: #18d5c1;
-        --efl-border: rgba(150, 190, 210, 0.18);
+        --efl-border: rgba(135, 208, 222, 0.27);
     }
 
     .stApp {
         background:
             radial-gradient(
                 ellipse at top left,
-                rgba(13, 148, 136, 0.09),
+                rgba(13, 148, 136, 0.16),
                 transparent 48%
             ),
             var(--efl-bg);
@@ -540,7 +540,9 @@ def inject_enterprise_theme():
     }
 
     .ph { padding-top: 0; margin-bottom: 1rem; }
-    .ph .t { font-size: clamp(1.45rem, 2.6vw, 2rem); }
+    .ph .t { font-size: clamp(1.6rem, 2.6vw, 2.25rem); font-weight: 650; }
+    .ph .s { font-size: 1rem; color: #aabfc9; }
+    .ph .rule { display: none; }
     .stat .l { font-size: 0.9rem; color: var(--efl-muted); }
     .stat .n { font-size: 0.8rem; line-height: 1.45; color: var(--efl-muted); }
     .stButton > button p, .stDownloadButton > button p { font-size: 0.95rem; }
@@ -565,7 +567,9 @@ def inject_enterprise_theme():
     [data-testid="stVerticalBlockBorderWrapper"] {
         border-color: var(--efl-border);
         border-radius: 12px;
-        background: rgba(16, 30, 46, 0.45);
+        background: rgba(17, 44, 59, 0.60);
+        backdrop-filter: blur(24px) saturate(125%);
+        box-shadow: inset 0 1px 0 rgba(203, 246, 255, .06), 0 12px 36px rgba(0, 0, 0, .12);
     }
 
     @media (max-width: 1100px) {
@@ -583,7 +587,7 @@ def inject_enterprise_theme():
     }
 
     .grid {
-        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)) !important;
+        grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)) !important;
         align-items: stretch;
     }
 
@@ -607,8 +611,11 @@ def inject_enterprise_theme():
     .stat {
         min-width: 0;
         padding: 1rem;
-        background: rgba(18, 36, 52, 0.88);
+        background: rgba(17, 44, 59, 0.65);
         border-color: var(--efl-border);
+        backdrop-filter: blur(24px) saturate(125%);
+        box-shadow: inset 0 1px 0 rgba(203, 246, 255, .07), 0 8px 28px rgba(0, 0, 0, .16);
+        border-radius: 14px;
     }
 
     .stat .v {
@@ -662,6 +669,55 @@ def inject_enterprise_theme():
         border-color: var(--efl-accent);
     }
 
+    /* Glass surfaces need reflected light as well as transparency. Keep the
+       table body opaque enough for long operational reads. */
+    .stApp {
+        background: radial-gradient(ellipse at 8% 0%, #123b48 0%, transparent 42%),
+                    radial-gradient(ellipse at 95% 65%, #102d40 0%, transparent 48%), #04121c;
+        background-attachment: fixed;
+    }
+    .stat, .steps .s,
+    [data-testid="stVerticalBlockBorderWrapper"],
+    .st-key-overview_details, .st-key-ax_posting_panel {
+        background: linear-gradient(135deg, rgba(111,182,201,.19), rgba(16,43,58,.35) 48%, rgba(32,78,91,.25)) !important;
+        border: 1px solid rgba(145,220,234,.48) !important;
+        border-radius: 16px;
+        backdrop-filter: blur(28px) saturate(145%);
+        box-shadow: inset 0 1px 0 rgba(225,252,255,.2), inset 0 -1px 0 rgba(100,197,213,.08), 0 16px 40px rgba(0,0,0,.22);
+    }
+    .stat { border-color: color-mix(in srgb, var(--stat-tone) 55%, transparent) !important; }
+    .stat .edge { display: none; }
+    .stat .l { margin: 0 0 .65rem; color: #d3e6ee; font-weight: 500; }
+    .stat .v { font-size: 2rem; color: #effbff; }
+    .stat .n { color: #adc6d1; }
+    [data-testid="stSidebar"] .stButton > button > div {
+        justify-content: flex-start; width: 100%;
+    }
+    [data-testid="stSidebar"] .stButton > button[kind="primary"] {
+        background: linear-gradient(180deg, rgba(0,206,187,.42), rgba(0,119,116,.35)) !important;
+        border-color: #1ed8c6 !important;
+        box-shadow: inset 0 1px 12px rgba(100,255,232,.2), 0 0 20px rgba(0,204,183,.12) !important;
+    }
+    .stButton > button, .stDownloadButton > button {
+        background: linear-gradient(180deg, rgba(113,173,190,.16), rgba(14,37,51,.55));
+        border-color: rgba(150,215,230,.48);
+        box-shadow: inset 0 1px 0 rgba(215,249,255,.1);
+    }
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(180deg, #079f98, #006d70);
+        border-color: #18d5c1; box-shadow: inset 0 1px 12px rgba(100,255,232,.18);
+    }
+    [data-baseweb="select"] > div, [data-baseweb="input"],
+    [data-testid="stTextArea"] textarea {
+        background: rgba(14,37,51,.65) !important;
+        border-color: rgba(150,215,230,.42) !important;
+        box-shadow: inset 0 1px 5px rgba(0,0,0,.15);
+        border-radius: 10px;
+    }
+    [data-testid="stExpander"] {
+        background: rgba(25,58,72,.28); border-color: rgba(145,220,234,.3);
+    }
+
     button:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
@@ -678,9 +734,10 @@ def render_enterprise_sidebar(groups, session):
         display: block !important;
         width: 248px !important;
         min-width: 248px !important;
-        background: rgba(14, 32, 47, 0.94) !important;
-        border-right: 1px solid rgba(150, 190, 210, 0.18);
-        backdrop-filter: blur(18px);
+        background: rgba(13, 34, 47, 0.78) !important;
+        border-right: 1px solid rgba(135, 208, 222, 0.28);
+        backdrop-filter: blur(28px) saturate(135%);
+        box-shadow: inset -1px 0 0 rgba(200, 245, 255, .04), 12px 0 40px rgba(0, 0, 0, .16);
     }
 
     section[data-testid="stSidebar"] .stButton {
@@ -696,9 +753,27 @@ def render_enterprise_sidebar(groups, session):
     section[data-testid="stSidebar"] .stButton > button {
         width: 100%;
         justify-content: flex-start;
-        min-height: 36px;
-        padding: 0.35rem 0.75rem;
-        border-radius: 9px;
+        min-height: 46px;
+        padding: 0.65rem 0.85rem;
+        border-radius: 11px;
+        background: transparent;
+        border: 1px solid transparent;
+        color: #b9cbd5;
+        box-shadow: none;
+        gap: .75rem;
+        font-weight: 500;
+    }
+
+    section[data-testid="stSidebar"] .stButton > button:hover {
+        background: rgba(87, 167, 183, .09);
+        border-color: rgba(135, 208, 222, .18);
+        color: #f0fcff;
+    }
+    section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+        background: rgba(22, 181, 166, .19);
+        border: 1px solid rgba(43, 221, 199, .65);
+        box-shadow: inset 0 1px 0 rgba(181, 255, 243, .10), 0 0 22px rgba(14, 184, 166, .08);
+        color: #e6fffa;
     }
 
     section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
@@ -722,13 +797,13 @@ def render_enterprise_sidebar(groups, session):
     .efl-sidebar-brand strong {
         display: block;
         color: #eef4fa;
-        font-size: 30px;
+        font-size: 38px;
         letter-spacing: 2px;
     }
 
     .efl-sidebar-brand span {
         color: #a8b8ca;
-        font-size: 14px;
+        font-size: 16px;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -740,6 +815,15 @@ def render_enterprise_sidebar(groups, session):
             return
         if st.button(
             label,
+            icon=":material/" + {
+                "Dashboard": "space_dashboard", "ASN Register": "list_alt",
+                "ASN Upload": "upload_file", "Inventory": "inventory_2",
+                "Discrepancies": "error_outline", "AX GRN": "task_alt",
+                "Pending List": "assessment", "Reconciliation": "compare_arrows",
+                "Attachments": "attach_file", "Email": "mail",
+                "Search": "search", "Setup": "settings",
+                "Data Manager": "database", "Maintenance": "build",
+            }.get(page_name, "apps") + ":",
             key=f"sidebar_nav_{page_name}",
             use_container_width=True,
             type="primary" if session["page"] == page_name else "secondary",
