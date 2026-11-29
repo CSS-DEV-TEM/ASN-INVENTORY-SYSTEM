@@ -309,8 +309,8 @@ if SS["access_level"] is None:
       <span class="p"></span><span class="p"></span><span class="p"></span>
     </div>
     <div class="login-card-wrap">
-      <div class="login-mark">GRN</div>
-      <div class="login-title">ASN / GRN Control</div>
+      <div class="login-mark">EFL</div>
+      <div class="login-title">Receiving Control</div>
       <div class="login-sub"><span class="dotlive"></span>Real-time control system — sign in to continue</div>
     </div>
     """, unsafe_allow_html=True)
@@ -677,7 +677,7 @@ topbar_for(page)
 #  SETUP
 # ═══════════════════════════════════════════════════════════════════
 if page == "Setup":
-    hero("Setup", "Sheets, matching rules, automation and API limits", "⚙")
+    hero("Settings", "Connections, matching rules, automation and API limits", "")
 
     t_sheets, t_rules, t_auto, t_api = st.tabs(
         ["Sheets", "Matching rules", "Automation", "API & quota"])
@@ -1387,31 +1387,38 @@ elif page == "ASN Register":
         st.stop()
 
     c1, c2, c3 = st.columns(3)
-    f_status = c1.multiselect("Status", sorted({s for s in summ["STATUS"] if s}))
+    f_status = c1.multiselect("Overall receipt status", sorted({s for s in summ["OVERALL"] if s}))
     f_korber = c2.multiselect("Korber GRN", sorted({s for s in summ["KORBER GRN"] if s}))
     f_asn = c3.text_input("Search an ASN")
 
     v = summ.copy()
     if f_status:
-        v = v[v["STATUS"].isin(f_status)]
+        v = v[v["OVERALL"].isin(f_status)]
     if f_korber:
         v = v[v["KORBER GRN"].isin(f_korber)]
     if f_asn.strip():
-        v = v[v["ASN NO"].astype(str).str.contains(f_asn.strip(), case=False, na=False)]
+        v = v[v["ASN NO"].astype(str).str.contains(f_asn.strip(), case=False, na=False, regex=False)]
 
     a, b, c, d = st.columns(4)
     kpi(a, len(v), "ASNs")
-    kpi(b, fmt_num(v["TOTAL QTY"].map(to_num).sum()), "Expected quantity")
+    kpi(b, int(v["TOTAL LINES"].map(to_num).sum()), "Expected lines")
     kpi(c, int(v["MATCHED LINES"].map(to_num).sum()), "Tallied lines", ACCENT)
     kpi(d, int(v["MISSING LINES"].map(to_num).sum()
                + v["MISMATCH LINES"].map(to_num).sum()), "Lines with issues", DANGER)
 
-    st.markdown("##### Summary")
-    show(v)
+    st.markdown("##### Receipt summary")
+    summary_columns = ["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES",
+                       "MISSING LINES", "MISMATCH LINES", "KORBER GRN", "AX GRN", "OVERALL"]
+    show(v.reindex(columns=summary_columns))
+    with st.expander("All receipt fields"):
+        show(v)
 
     st.markdown("##### Details")
     pick = st.selectbox("Select an ASN", ["All ASNs"] + list(v["ASN NO"].astype(str)))
-    d2 = det if pick == "All ASNs" else det[det["ASN NO"].astype(str) == pick]
+    visible_details = det[det["ASN NO"].astype(str).isin(v["ASN NO"].astype(str))]
+    d2 = visible_details if pick == "All ASNs" else visible_details[
+        visible_details["ASN NO"].astype(str) == pick
+    ]
 
     if pick != "All ASNs":
         row = v[v["ASN NO"].astype(str) == pick]

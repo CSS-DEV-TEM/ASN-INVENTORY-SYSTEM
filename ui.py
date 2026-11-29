@@ -420,7 +420,7 @@ def topbar(title: str, subtitle: str = "", meta: list[tuple[str, str]] | None = 
 def page_header(icon: str, title: str, subtitle: str = "", badges: list = None):
     b = " ".join(badges or [])
     st.markdown(
-        f'<div class="ph"><div class="row"><div class="ic">{icon}</div>'
+        f'<div class="ph"><div class="row">'
         f'<div><div class="t">{esc(title)} {b}</div>'
         f'<div class="s">{esc(subtitle)}</div></div></div>'
         f'<div class="rule"></div></div>', unsafe_allow_html=True)
@@ -639,7 +639,7 @@ def inject_enterprise_theme():
     }
 
     /* Style-only markdown blocks should not create blank layout rows. */
-    [data-testid="stElementContainer"]:has([data-testid="stMarkdown"] style):not(:has(.appfoot)) {
+    [data-testid="stElementContainer"]:has([data-testid="stMarkdown"] style):not(:has(.appfoot)):not(:has(.login-card-wrap)) {
         display: none !important;
     }
 
