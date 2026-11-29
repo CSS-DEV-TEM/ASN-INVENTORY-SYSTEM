@@ -470,6 +470,45 @@ def pipeline(stages: list[tuple[str, int, str]]):
     st.markdown(f'<div class="pipe">{"".join(parts)}</div>', unsafe_allow_html=True)
 
 
+def receipt_details(row):
+    """Read-only receipt state shared by the overview and register."""
+    import schema
+
+    overall = str(row.get("OVERALL", ""))
+    korber_done = str(row.get("KORBER GRN", "")) == schema.K_DONE
+    ax_done = str(row.get("AX GRN", "")) == schema.AX_DONE
+    waiting = str(row.get("STATUS", "")) == schema.S_AWAITING_INVENTORY
+    stages = [
+        ("ASN", "Saved", "ok"),
+        ("Inventory", "Awaiting inventory" if waiting else "Compared", "muted" if waiting else "info"),
+        ("Korber GRN", "Done" if korber_done else "Pending", "ok" if korber_done else "warn"),
+        ("AX posting", "Done" if ax_done else "Pending", "ok" if ax_done else "info"),
+    ]
+    body = "".join(
+        f'<div class="s"><div class="k">{esc(label)}</div>'
+        f'<div style="margin-top:8px">{badge(value, tone)}</div></div>'
+        for label, value, tone in stages
+    )
+    st.markdown(f'<div class="steps">{body}</div>', unsafe_allow_html=True)
+    refs = st.columns(2)
+    for col, title, field, date_field in [
+        (refs[0], "Korber reference", "KORBER GRN NO", "KORBER GRN DATE"),
+        (refs[1], "AX reference", "AX GRN NO", "AX GRN DATE"),
+    ]:
+        col.caption(title)
+        col.text(str(row.get(field, "")) or "Not recorded")
+        if row.get(date_field):
+            col.caption(str(row[date_field]))
+    if waiting:
+        st.info("Relevant inventory has not arrived yet. No missing discrepancy is raised for this state.")
+    elif overall == schema.S_COMPLETE:
+        st.success("Receipt marked fully complete. Posting references are retained above.")
+    elif korber_done:
+        st.info("Inventory matches. Record the AX reference after posting is completed in AX.")
+    else:
+        st.warning("Korber verification is pending. Review the line results before normal AX completion.")
+
+
 def steps(labels: list[str], current: int):
     """current is a 1-based index; earlier steps render as done."""
     out = ""
@@ -654,6 +693,21 @@ def inject_enterprise_theme():
     .ph { padding-top: 0; margin-bottom: 1rem; }
     .ph .t { font-size: clamp(1.45rem, 2.6vw, 2rem); }
     [data-testid="stDataFrame"] { color-scheme: dark; }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: var(--efl-border);
+        border-radius: 12px;
+        background: rgba(16, 30, 46, 0.45);
+    }
+
+    @media (max-width: 1100px) {
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap;
+        }
+        [data-testid="stMain"] [data-testid="stColumn"] {
+            min-width: min(280px, 100%);
+        }
+    }
 
     @media (prefers-reduced-motion: reduce) {
         .stat, .pipe .seg { transition: none !important; }

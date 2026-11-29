@@ -1424,6 +1424,7 @@ elif page == "ASN Register":
         row = v[v["ASN NO"].astype(str) == pick]
         if not row.empty:
             r = row.iloc[0]
+            ui.receipt_details(r)
             st.markdown(
                 f"**{pick}** &nbsp; {pill(r['STATUS'] or schema.S_NEW)} &nbsp; "
                 f"Korber GRN `{r['KORBER GRN']}` &nbsp; AX GRN `{r['AX GRN']}` &nbsp; "
@@ -2140,157 +2141,160 @@ elif page == "AX GRN":
     if pend.empty:
         st.success("Nothing pending.")
     else:
-        remarks = pipeline.pending_remarks()
-        att_all = gsheets.get_df("ATTACHMENTS") if storage.enabled() else pd.DataFrame()
-        att_counts = ({} if att_all.empty else
-                      att_all.groupby(att_all["ASN NO"].astype(str).map(clean))
-                             .size().to_dict())
-        view = pend.copy()
-        view["HOLD REASON"] = view["ASN NO"].astype(str).map(
-            lambda a_: remarks.get(clean(a_), ""))
-        if storage.enabled():
-            view["📎 FILES"] = view["ASN NO"].astype(str).map(
-                lambda a_: att_counts.get(clean(a_), 0))
-        cols = ["ASN NO", "CLIENT CODE", "KORBER GRN NO",
-                "KORBER GRN DATE", "TOTAL LINES", "TOTAL QTY",
-                "OVERRIDE", "HOLD REASON", "OVERRIDE REASON", "REMARK",
-                "PUSHED AT", "PUSHED BY"]
-        if storage.enabled():
-            cols.insert(1, "📎 FILES")
-        show(pick(view, cols))
+        queue_col, posting_col = st.columns([1.3, 1], gap="large")
+        with queue_col:
+            remarks = pipeline.pending_remarks()
+            att_all = gsheets.get_df("ATTACHMENTS") if storage.enabled() else pd.DataFrame()
+            att_counts = ({} if att_all.empty else
+                          att_all.groupby(att_all["ASN NO"].astype(str).map(clean))
+                                 .size().to_dict())
+            view = pend.copy()
+            view["HOLD REASON"] = view["ASN NO"].astype(str).map(
+                lambda a_: remarks.get(clean(a_), ""))
+            if storage.enabled():
+                view["📎 FILES"] = view["ASN NO"].astype(str).map(
+                    lambda a_: att_counts.get(clean(a_), 0))
+            cols = ["ASN NO", "CLIENT CODE", "KORBER GRN NO",
+                    "KORBER GRN DATE", "TOTAL LINES", "TOTAL QTY",
+                    "OVERRIDE", "HOLD REASON", "OVERRIDE REASON", "REMARK",
+                    "PUSHED AT", "PUSHED BY"]
+            if storage.enabled():
+                cols.insert(1, "📎 FILES")
+            show(pick(view, cols))
 
-        if pipeline.pending_enabled():
-            with st.expander("🚩 Flag an AX System issue", expanded=False):
-                st.caption(
-                    "For an ASN stuck here because of a problem on the AX "
-                    "side (interface error, master data, approval, etc.) "
-                    "rather than a data issue. It shows up as the Hold "
-                    "Reason above, and clears itself the moment you mark "
-                    "that ASN's AX GRN done below — no separate step needed.")
-                ax_reasons = schema.PENDING_REASONS[schema.STAGE_AX]
-                fc1, fc2 = st.columns([1.3, 2])
-                flag_asns = fc1.multiselect(
-                    "ASN No", list(pend["ASN NO"].astype(str)), key="ax_flag_asns")
-                flag_reason = fc1.selectbox(
-                    "Reason", ax_reasons,
-                    index=ax_reasons.index("Interface error"), key="ax_flag_reason")
-                flag_remark = fc2.text_area(
-                    "Remark", height=80, key="ax_flag_remark",
-                    placeholder="What's wrong on the AX side, and who's fixing it")
-                if st.button("Flag selected ASN(s)", disabled=not flag_asns,
-                            key="ax_flag_btn"):
-                    for a in flag_asns:
-                        pipeline.raise_pending(
-                            a, schema.STAGE_AX, flag_reason, flag_remark,
-                            "High", SS["user"] or "unknown")
-                    st.success(f"{len(flag_asns)} ASN(s) flagged with an AX "
-                              "System issue.")
-                    st.rerun()
+            if pipeline.pending_enabled():
+                with st.expander("🚩 Flag an AX System issue", expanded=False):
+                    st.caption(
+                        "For an ASN stuck here because of a problem on the AX "
+                        "side (interface error, master data, approval, etc.) "
+                        "rather than a data issue. It shows up as the Hold "
+                        "Reason above, and clears itself the moment you mark "
+                        "that ASN's AX GRN done below — no separate step needed.")
+                    ax_reasons = schema.PENDING_REASONS[schema.STAGE_AX]
+                    fc1, fc2 = st.columns([1.3, 2])
+                    flag_asns = fc1.multiselect(
+                        "ASN No", list(pend["ASN NO"].astype(str)), key="ax_flag_asns")
+                    flag_reason = fc1.selectbox(
+                        "Reason", ax_reasons,
+                        index=ax_reasons.index("Interface error"), key="ax_flag_reason")
+                    flag_remark = fc2.text_area(
+                        "Remark", height=80, key="ax_flag_remark",
+                        placeholder="What's wrong on the AX side, and who's fixing it")
+                    if st.button("Flag selected ASN(s)", disabled=not flag_asns,
+                                key="ax_flag_btn"):
+                        for a in flag_asns:
+                            pipeline.raise_pending(
+                                a, schema.STAGE_AX, flag_reason, flag_remark,
+                                "High", SS["user"] or "unknown")
+                        st.success(f"{len(flag_asns)} ASN(s) flagged with an AX "
+                                  "System issue.")
+                        st.rerun()
 
-        ui.section("Record completed AX posting",
-                   "Use the actual reference after posting has been completed in AX.")
-        sel = st.multiselect("ASNs", list(pend["ASN NO"].astype(str)))
-        c2, c3 = st.columns(2)
-        ax_no = c2.text_input("AX GRN reference *", "", placeholder="Actual AX reference")
-        ax_dt = c3.date_input("Posting date", value=date.today())
-        st.info("This records a completed AX posting. It does not post to AX automatically.")
-        ax_confirm = st.checkbox("I confirm the selected ASNs have been posted in AX.",
-                                 key="ax_completion_confirm")
-        st.caption(f"Recorded by: {SS['user'] or 'Select an operator in the sidebar'}")
+        with posting_col:
+            ui.section("Record completed AX posting",
+                       "Use the actual reference after posting has been completed in AX.")
+            sel = st.multiselect("ASNs", list(pend["ASN NO"].astype(str)))
+            c2, c3 = st.columns(2)
+            ax_no = c2.text_input("AX GRN reference *", "", placeholder="Actual AX reference")
+            ax_dt = c3.date_input("Posting date", value=date.today())
+            st.info("This records a completed AX posting. It does not post to AX automatically.")
+            ax_confirm = st.checkbox("I confirm the selected ASNs have been posted in AX.",
+                                     key="ax_completion_confirm")
+            st.caption(f"Recorded by: {SS['user'] or 'Select an operator in the sidebar'}")
 
-        # ── the invoice attachment(s) for whichever ASN(s) are picked
-        #    above, right where the AX GRN is actually being updated ──
-        if sel and storage.enabled():
-            sel_set = {clean(s) for s in sel}
-            hit = (att_all[att_all["ASN NO"].astype(str).map(clean).isin(sel_set)]
-                  if not att_all.empty else att_all)
-            with st.expander(
-                f"📎 {len(hit)} attachment(s) for the selected ASN(s)",
-                expanded=bool(len(hit))):
-                if hit.empty:
-                    st.caption("No photos, PDFs or Excel files on file for "
-                               "these ASN(s) — see the Attachments page to upload one.")
-                else:
-                    for _, r in hit.iterrows():
-                        ca, cb, cc = st.columns([2.6, 1, 1])
-                        ca.markdown(
-                            f"**{ui.esc(r['FILE NAME'])}**  \n"
-                            f"<span style='color:{MUTED};font-size:.78rem'>"
-                            f"ASN {ui.esc(r['ASN NO'])}"
-                            + (f" · Invoice {ui.esc(r['INVOICE NUMBER'])}"
-                               if clean(r['INVOICE NUMBER']) else "")
-                            + f" · {ui.esc(r['SIZE KB'])} KB</span>",
-                            unsafe_allow_html=True)
-                        cb.markdown(ui.badge(r["FILE TYPE"], "info"),
-                                   unsafe_allow_html=True)
-                        attachment_download(cc, r, "ax_att_dl")
+            # ── the invoice attachment(s) for whichever ASN(s) are picked
+            #    above, right where the AX GRN is actually being updated ──
+            if sel and storage.enabled():
+                sel_set = {clean(s) for s in sel}
+                hit = (att_all[att_all["ASN NO"].astype(str).map(clean).isin(sel_set)]
+                      if not att_all.empty else att_all)
+                with st.expander(
+                    f"📎 {len(hit)} attachment(s) for the selected ASN(s)",
+                    expanded=bool(len(hit))):
+                    if hit.empty:
+                        st.caption("No photos, PDFs or Excel files on file for "
+                                   "these ASN(s) — see the Attachments page to upload one.")
+                    else:
+                        for _, r in hit.iterrows():
+                            ca, cb, cc = st.columns([2.6, 1, 1])
+                            ca.markdown(
+                                f"**{ui.esc(r['FILE NAME'])}**  \n"
+                                f"<span style='color:{MUTED};font-size:.78rem'>"
+                                f"ASN {ui.esc(r['ASN NO'])}"
+                                + (f" · Invoice {ui.esc(r['INVOICE NUMBER'])}"
+                                   if clean(r['INVOICE NUMBER']) else "")
+                                + f" · {ui.esc(r['SIZE KB'])} KB</span>",
+                                unsafe_allow_html=True)
+                            cb.markdown(ui.badge(r["FILE TYPE"], "info"),
+                                       unsafe_allow_html=True)
+                            attachment_download(cc, r, "ax_att_dl")
 
-        if st.button("Record AX completion", type="primary",
-                     disabled=not (sel and ax_no.strip() and ax_confirm and SS["user"])):
-            # Validate current Korber state before completing AX.
-            latest_summary = gsheets.get_df("ASN_SUMMARY")
-            blocked_asns = []
+            if st.button("Record AX completion", type="primary",
+                         disabled=not (sel and ax_no.strip() and ax_confirm and SS["user"])):
+                # Validate current Korber state before completing AX.
+                latest_summary = gsheets.get_df("ASN_SUMMARY")
+                blocked_asns = []
 
-            for selected_asn in sel:
-                current = latest_summary[
-                    latest_summary["ASN NO"].astype(str) == str(selected_asn)
-                ]
-                queued = ax[
-                    ax["ASN NO"].astype(str) == str(selected_asn)
-                ]
+                for selected_asn in sel:
+                    current = latest_summary[
+                        latest_summary["ASN NO"].astype(str) == str(selected_asn)
+                    ]
+                    queued = ax[
+                        ax["ASN NO"].astype(str) == str(selected_asn)
+                    ]
 
-                korber_done = (
-                    not current.empty
-                    and clean(current.iloc[0].get("KORBER GRN")) == schema.K_DONE
-                )
+                    korber_done = (
+                        not current.empty
+                        and clean(current.iloc[0].get("KORBER GRN")) == schema.K_DONE
+                    )
 
-                approved_override = (
-                    not queued.empty
-                    and clean(queued.iloc[0].get("OVERRIDE")).upper() == "Y"
-                    and bool(clean(queued.iloc[0].get("OVERRIDE REASON")))
-                    and bool(clean(queued.iloc[0].get("REMARK")))
-                )
+                    approved_override = (
+                        not queued.empty
+                        and clean(queued.iloc[0].get("OVERRIDE")).upper() == "Y"
+                        and bool(clean(queued.iloc[0].get("OVERRIDE REASON")))
+                        and bool(clean(queued.iloc[0].get("REMARK")))
+                    )
 
-                if not korber_done and not approved_override:
-                    blocked_asns.append(str(selected_asn))
+                    if not korber_done and not approved_override:
+                        blocked_asns.append(str(selected_asn))
 
-            if blocked_asns:
-                st.error(
-                    "AX completion blocked. Resolve the Korber discrepancy "
-                    "or record an approved override first: "
-                    + ", ".join(blocked_asns)
-                )
-                st.stop()
-            ts, user = now_str(), SS["user"] or "unknown"
-            m = ax["ASN NO"].astype(str).isin(sel)
-            ax.loc[m, "AX GRN"] = schema.AX_DONE
-            ax.loc[m, "AX GRN NO"] = ax_no
-            ax.loc[m, "AX GRN DATE"] = str(ax_dt)
-            ax.loc[m, "AX GRN BY"] = user
-            ax.loc[m, "OVERALL"] = schema.S_COMPLETE
-            gsheets.overwrite("AX_GRN", ax)
+                if blocked_asns:
+                    st.error(
+                        "AX completion blocked. Resolve the Korber discrepancy "
+                        "or record an approved override first: "
+                        + ", ".join(blocked_asns)
+                    )
+                    st.stop()
+                ts, user = now_str(), SS["user"] or "unknown"
+                m = ax["ASN NO"].astype(str).isin(sel)
+                ax.loc[m, "AX GRN"] = schema.AX_DONE
+                ax.loc[m, "AX GRN NO"] = ax_no
+                ax.loc[m, "AX GRN DATE"] = str(ax_dt)
+                ax.loc[m, "AX GRN BY"] = user
+                ax.loc[m, "OVERALL"] = schema.S_COMPLETE
+                gsheets.overwrite("AX_GRN", ax)
 
-            summ = gsheets.get_df("ASN_SUMMARY")
-            ms = summ["ASN NO"].astype(str).isin(sel)
-            summ.loc[ms, "AX GRN"] = schema.AX_DONE
-            summ.loc[ms, "AX GRN NO"] = ax_no
-            summ.loc[ms, "AX GRN DATE"] = str(ax_dt)
-            summ.loc[ms, "AX GRN BY"] = user
-            summ.loc[ms, "OVERALL"] = schema.S_COMPLETE
-            summ.loc[ms, "STATUS"] = schema.S_COMPLETE
-            gsheets.overwrite("ASN_SUMMARY", summ)
+                summ = gsheets.get_df("ASN_SUMMARY")
+                ms = summ["ASN NO"].astype(str).isin(sel)
+                summ.loc[ms, "AX GRN"] = schema.AX_DONE
+                summ.loc[ms, "AX GRN NO"] = ax_no
+                summ.loc[ms, "AX GRN DATE"] = str(ax_dt)
+                summ.loc[ms, "AX GRN BY"] = user
+                summ.loc[ms, "OVERALL"] = schema.S_COMPLETE
+                summ.loc[ms, "STATUS"] = schema.S_COMPLETE
+                gsheets.overwrite("ASN_SUMMARY", summ)
 
-            det = gsheets.get_df("ASN_DETAIL")
-            md = det["ASN NO"].astype(str).isin(sel)
-            det.loc[md, "AX GRN"] = schema.AX_DONE
-            det.loc[md, "REMARK"] = f"AX GRN done {ts}"
-            gsheets.overwrite("ASN_DETAIL", det)
+                det = gsheets.get_df("ASN_DETAIL")
+                md = det["ASN NO"].astype(str).isin(sel)
+                det.loc[md, "AX GRN"] = schema.AX_DONE
+                det.loc[md, "REMARK"] = f"AX GRN done {ts}"
+                gsheets.overwrite("ASN_DETAIL", det)
 
-            pipeline.clear_stage(sel, schema.STAGE_AX, user)
+                pipeline.clear_stage(sel, schema.STAGE_AX, user)
 
-            st.success(f"{len(sel)} ASN(s) are now fully complete.")
-            ui.celebrate(f"{len(sel)} ASN(s) completed", "Fully reconciled and posted to AX")
-            st.rerun()
+                st.success(f"{len(sel)} ASN(s) are now fully complete.")
+                ui.celebrate(f"{len(sel)} ASN(s) completed", "Fully reconciled and posted to AX")
+                st.rerun()
 
     ui.section("Send to AX despite a discrepancy",
                "For ASNs that still carry a discrepancy but have to be posted. "
@@ -2474,26 +2478,30 @@ elif page == "Dashboard":
     if need.empty:
         st.info("No ASNs match these filters.")
     else:
-        show(pick(need, ["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES",
-                        "STATUS", "KORBER GRN", "AX GRN", "OVERALL"]), height=260)
-        selected_asn = st.selectbox("View ASN details", need["ASN NO"].astype(str).tolist(),
-                                    key="overview_asn")
-        selected = need.loc[need["ASN NO"].astype(str).eq(selected_asn)].iloc[0]
-        with st.container(border=True):
-            st.markdown(f"**{ui.esc(selected_asn)}**")
-            st.caption(f"Korber: {selected['KORBER GRN']} · AX: {selected['AX GRN']}"
-                       f" · Overall: {selected['OVERALL']}")
-            if selected["OVERALL"] == schema.S_COMPLETE:
-                destination, action = "ASN Register", "View completed receipt"
-            elif selected["STATUS"] == schema.S_AWAITING_INVENTORY:
-                destination, action = "Inventory", "Upload related inventory"
-            elif selected["KORBER GRN"] == schema.K_DONE:
-                destination, action = "AX GRN", "Open AX posting queue"
-            else:
-                destination, action = "Discrepancies", "Review discrepancies"
-            if destination in PAGES and st.button(action, key="overview_next", type="primary"):
-                SS["page"] = destination
-                st.rerun()
+        queue_col, detail_col = st.columns([1.7, 1], gap="large")
+        with queue_col:
+            show(pick(need, ["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES",
+                            "STATUS", "KORBER GRN", "AX GRN", "OVERALL"]), height=260)
+        with detail_col:
+            selected_asn = st.selectbox("View ASN details", need["ASN NO"].astype(str).tolist(),
+                                        key="overview_asn")
+            selected = need.loc[need["ASN NO"].astype(str).eq(selected_asn)].iloc[0]
+            with st.container(border=True):
+                st.markdown(f"**{ui.esc(selected_asn)}**")
+                ui.receipt_details(selected)
+                st.caption(f"Korber: {selected['KORBER GRN']} · AX: {selected['AX GRN']}"
+                           f" · Overall: {selected['OVERALL']}")
+                if selected["OVERALL"] == schema.S_COMPLETE:
+                    destination, action = "ASN Register", "View completed receipt"
+                elif selected["STATUS"] == schema.S_AWAITING_INVENTORY:
+                    destination, action = "Inventory", "Upload related inventory"
+                elif selected["KORBER GRN"] == schema.K_DONE:
+                    destination, action = "AX GRN", "Open AX posting queue"
+                else:
+                    destination, action = "Discrepancies", "Review discrepancies"
+                if destination in PAGES and st.button(action, key="overview_next", type="primary"):
+                    SS["page"] = destination
+                    st.rerun()
     if not holds.empty:
         st.caption(f"⚠ {len(holds)} open hold(s) in the pending register — "
                    "see the Pending List page.")
