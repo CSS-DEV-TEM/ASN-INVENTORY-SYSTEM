@@ -777,7 +777,16 @@ def render_enterprise_sidebar(groups, session):
     }
 
     section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
-        padding-top: 1rem;
+        padding-top: 4px;
+    }
+
+    /* The native header reserves 60px plus a 16px margin even when its
+       only control is the collapse arrow. Keep the control, remove the gap. */
+    section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+        height: 32px;
+        min-height: 32px;
+        margin-bottom: 0;
+        padding: 0;
     }
 
     section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
@@ -789,8 +798,8 @@ def render_enterprise_sidebar(groups, session):
     }
 
     .efl-sidebar-brand {
-        padding: 0 0 16px;
-        margin-bottom: 10px;
+        padding: 0 0 10px;
+        margin-bottom: 4px;
         border-bottom: 1px solid rgba(150, 190, 210, 0.18);
     }
 
