@@ -385,13 +385,30 @@ def receipt_details(row, vertical=False):
         ("Korber GRN", "Done" if korber_done else "Pending", "ok" if korber_done else "warn"),
         ("AX posting", "Done" if ax_done else "Pending", "ok" if ax_done else "info"),
     ]
-    body = "".join(
+    if vertical:
+        timeline = [
+            ("ASN saved", True, "Expected goods recorded"),
+            ("Inventory compared", not waiting, str(row.get("LAST RECON", "")) if not waiting else "Waiting for related inventory"),
+            ("Korber GRN", korber_done, "Verified" if korber_done else "Waiting for inventory" if waiting else "Review discrepancies"),
+            ("AX posting", ax_done, str(row.get("AX GRN DATE", "")) if ax_done else "Awaiting AX posting" if korber_done else "Korber verification pending"),
+            ("Fully complete", overall == schema.S_COMPLETE, "Receipt complete" if overall == schema.S_COMPLETE else "Both GRNs must be complete"),
+        ]
+        active = next((i for i, (_, done, _) in enumerate(timeline) if not done), -1)
+        body = "".join(
+            f'<li class="{"done" if done else "current" if i == active else "pending"}">'
+            f'<div class="timeline-label">{esc(label)}</div>'
+            f'<div class="timeline-detail">{esc(detail)}</div></li>'
+            for i, (label, done, detail) in enumerate(timeline)
+        )
+        st.markdown('<h3 class="timeline-title">Process timeline</h3>'
+                    f'<ol class="receipt-progress">{body}</ol>', unsafe_allow_html=True)
+    else:
+        body = "".join(
         f'<div class="s"><div class="k">{esc(label)}</div>'
         f'<div style="margin-top:8px">{badge(value, tone)}</div></div>'
         for label, value, tone in stages
-    )
-    layout = "receipt-timeline" if vertical else "steps"
-    st.markdown(f'<div class="{layout}">{body}</div>', unsafe_allow_html=True)
+        )
+        st.markdown(f'<div class="steps">{body}</div>', unsafe_allow_html=True)
     refs = st.columns(2)
     for col, title, field, date_field in [
         (refs[0], "Korber reference", "KORBER GRN NO", "KORBER GRN DATE"),
@@ -718,6 +735,70 @@ def inject_enterprise_theme():
         background: rgba(25,58,72,.28); border-color: rgba(145,220,234,.3);
     }
 
+    .st-key-overview_queue {
+        background: linear-gradient(135deg, rgba(70,125,145,.16), rgba(6,22,33,.6));
+        border: 1px solid rgba(145,220,234,.45) !important;
+        border-radius: 16px; padding: 1.1rem;
+        box-shadow: inset 0 1px 0 rgba(225,252,255,.12), 0 16px 40px rgba(0,0,0,.18);
+    }
+    .st-key-overview_queue .sec { margin-top: 0; border: 0; padding-left: 0; }
+    .st-key-overview_queue .sec .t { font-size: 1.55rem; }
+    [class*="st-key-overview_receipt_"] {
+        padding: .85rem .25rem;
+        border-bottom: 1px solid rgba(145,220,234,.16);
+    }
+    [class*="st-key-overview_receipt_"]:hover { background: rgba(18,170,159,.07); }
+    .queue-identity strong { display:block; color:#edfaff; font-size:.93rem; overflow-wrap:anywhere; }
+    .queue-identity span, .queue-match { display:block; color:#abc4d0; font-size:.8rem; margin-top:.35rem; }
+    [data-testid="stMarkdownContainer"] h3.timeline-title {
+        font-size: 1.05rem; line-height: 1.4; margin: .8rem 0 1rem;
+        padding: 0; letter-spacing: 0;
+    }
+    .st-key-register_summary, .st-key-register_receipt, .st-key-register_lines,
+    .st-key-register_filters, .st-key-pending_register, .st-key-pending_followup,
+    .st-key-pending_exports, .st-key-discrepancy_queue, .st-key-discrepancy_detail,
+    .st-key-ax_queue_panel, .st-key-asn_source, .st-key-asn_upload_help,
+    .st-key-inventory_source, .st-key-inventory_upload_help, .st-key-inventory_confirm {
+        background: linear-gradient(135deg, rgba(88,157,177,.16), rgba(9,29,42,.46));
+        border: 1px solid rgba(145,220,234,.36) !important;
+        border-radius: 16px;
+        backdrop-filter: blur(24px) saturate(130%);
+        box-shadow: inset 0 1px 0 rgba(220,250,255,.10), 0 12px 32px rgba(0,0,0,.12);
+    }
+    [class*="st-key-ax_queue_receipt_"], [class*="st-key-pending_row_"] {
+        background: rgba(15,43,57,.35);
+        border-color: rgba(145,220,234,.24);
+    }
+    .empty .ic { display: none; }
+    .empty .t { margin-top: 0; }
+    @media (max-width: 600px) {
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap: .75rem; }
+        [data-testid="stMain"] [data-testid="stColumn"] {
+            min-width: 100%; flex-basis: 100%;
+        }
+        .stat .l { font-size: .82rem; overflow-wrap: anywhere; }
+        .stat .n { font-size: .75rem; }
+        .queue-identity strong { font-size: .9rem; }
+        .sec { margin-top: .75rem; }
+        .sec .t, .st-key-overview_queue .sec .t { font-size: 1.15rem; }
+        .receipt-progress { padding-left: 1rem; }
+        [data-testid="stMain"] .stButton > button,
+        [data-testid="stMain"] .stDownloadButton > button { width: 100%; }
+    }
+    .receipt-progress { list-style: none; padding: 0 0 0 1.5rem; margin: 0 0 1rem; }
+    .receipt-progress li { position:relative; padding: 0 0 1.35rem 1rem; border-left:1px solid #315466; }
+    .receipt-progress li:last-child { border-left-color:transparent; padding-bottom:.25rem; }
+    .receipt-progress li::before {
+        content:""; position:absolute; left:-7px; top:4px; width:13px; height:13px;
+        border-radius:50%; background:#142d3b; border:2px solid #557280;
+    }
+    .receipt-progress li.done { border-left-color:#20bca2; }
+    .receipt-progress li.done::before { background:#24cfa3; border-color:#57e8c4; }
+    .receipt-progress li.current::before { background:#0c8f98; border-color:#42e6e2; box-shadow:0 0 0 4px #14b8a622, 0 0 14px #14b8a655; }
+    .timeline-label { color:#edfaff; font-weight:600; font-size:.93rem; }
+    .timeline-detail { color:#aec6d0; font-size:.8rem; margin-top:.25rem; }
+    .receipt-progress li.pending .timeline-label { color:#90aab8; }
+
     button:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
@@ -795,6 +876,66 @@ def render_enterprise_sidebar(groups, session):
 
     section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
         gap: 0.35rem;
+    }
+
+    /* Nested navigation uses the same glass language without a second
+       boxed panel shrinking its buttons and wrapping their labels. */
+    section[data-testid="stSidebar"] [data-testid="stExpander"] {
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none;
+        border-radius: 11px;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] > details {
+        border: 0 !important;
+        background: transparent;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] summary {
+        min-height: 42px;
+        padding: .55rem .7rem;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        transition: background .15s ease, border-color .15s ease;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] summary p {
+        color: #a9c3d0; font-size: .85rem; font-weight: 600;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] summary:hover {
+        background: rgba(90,173,191,.09);
+        border-color: rgba(145,220,234,.20);
+    }
+    section[data-testid="stSidebar"] details[open] > summary {
+        background: rgba(63,133,153,.09);
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"]:has(button[kind="primary"]) summary {
+        background: rgba(14,184,166,.10);
+        border-color: rgba(36,212,190,.25);
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"]:has(button[kind="primary"]) summary p {
+        color: #83e7da;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpanderDetails"] {
+        padding: .3rem 0 .3rem .45rem;
+        margin: .15rem 0 .25rem .5rem;
+        border-left: 1px solid rgba(125,199,215,.23);
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] .stButton > button {
+        min-height: 42px;
+        padding: .55rem .6rem;
+        gap: .55rem;
+    }
+    section[data-testid="stSidebar"] [data-testid="stExpander"] .stButton > button p {
+        font-size: .85rem;
+        text-align: left;
+        line-height: 1.35;
+    }
+    section[data-testid="stSidebar"] .stPopover > button {
+        background: rgba(33,74,91,.28);
+        border: 1px solid rgba(145,220,234,.25);
+        border-radius: 11px;
+        color: #d8ebf3;
+        box-shadow: inset 0 1px 0 rgba(225,252,255,.06);
     }
 
     .efl-sidebar-brand {

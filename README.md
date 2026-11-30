@@ -8,7 +8,8 @@ stores the records; optional Cloudflare R2 storage holds original documents.
 
 1. Upload and review an ASN Excel or PDF document.
 2. Save the ASN as **Awaiting Inventory**. Inventory may arrive immediately or later.
-3. Upload inventory. When automation is enabled, relevant open ASNs are compared.
+3. Preview the inventory report, confirm it, then import. When automation is
+   enabled, relevant open ASNs are compared.
 4. Matched ASNs become **Korber GRN Done** and enter **AX GRN Pending**.
 5. Record the actual AX reference and posting date after posting in AX.
 6. Once both stages are complete, the ASN becomes **Fully Complete**.
@@ -71,6 +72,9 @@ Overview, ASN Register, Upload ASN, Inventory, Discrepancies, AX Posting and
 Reports & Pending form the main navigation. More tools contains manual
 reconciliation, attachments, discrepancy email drafts and cross-sheet search.
 Administration contains settings, direct data editing and maintenance tools.
+Data Manager opens in preview mode; enable direct editing to change a sheet.
+Manual reconciliation separates read-only preview from the saved run and shows
+the source and receipt selection belonging to the last result.
 
 Exports include receipt summaries, line details, pending holds, discrepancies
 and completed receipts. Quantities retain their units of measure.

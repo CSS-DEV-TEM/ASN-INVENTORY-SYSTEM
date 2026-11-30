@@ -680,7 +680,8 @@ if page == "Setup":
     t_sheets, t_rules, t_auto, t_api = st.tabs(
         ["Sheets", "Matching rules", "Automation", "API & quota"])
 
-    with t_sheets:
+    with t_sheets, st.container(border=True, key="settings_t_sheets"):
+        ui.section("Storage & schema", "Inspect connected sheets and their required columns.")
         c1, c2 = st.columns([1, 2])
         with c1:
             if st.button("Create or update all sheets", type="primary"):
@@ -709,7 +710,8 @@ if page == "Setup":
 
     s = gsheets.settings_dict()
 
-    with t_rules:
+    with t_rules, st.container(border=True, key="settings_t_rules"):
+        ui.section("Matching rules", "Review the fields and tolerance used for inventory comparison.")
         with st.form("settings_rules"):
             a, b, c = st.columns(3)
             s["CLIENT_CODE"] = a.text_input("Client code", s.get("CLIENT_CODE", "HIES"))
@@ -743,7 +745,8 @@ if page == "Setup":
                 gsheets.save_settings(s)
                 st.success("Saved.")
 
-    with t_auto:
+    with t_auto, st.container(border=True, key="settings_t_auto"):
+        ui.section("Upload automation", "Choose which steps run after inventory is imported.")
         st.markdown("###### What happens when an inventory file is uploaded")
         st.caption("With all three enabled the upload is the only action needed: "
                    "reconciliation runs, tallied ASNs move to AX GRN Pending, and "
@@ -768,7 +771,8 @@ if page == "Setup":
                    "Actual Qty changes; unchanged rows are retained without duplication. "
                    "Rows absent from the uploaded report remain stored.")
 
-    with t_api:
+    with t_api, st.container(border=True, key="settings_t_api"):
+        ui.section("API usage & cache", "Inspect request usage and configure refresh limits.")
         st.markdown("###### Google API usage")
         st.caption("The Sheets API allows about 60 requests per minute. The app "
                    "tracks that, waits when the limit is close, and retries quota "
@@ -831,61 +835,73 @@ elif page == "ASN Upload":
     if not parsing.pdf_available():
         st.caption("Install `pdfplumber` to enable PDF support.")
 
-    with st.expander("Source files and worksheets", expanded=not bool(SS["parsed_asn"])):
-        files = st.file_uploader("ASN files — Excel or PDF",
-                                 type=["xlsx", "xlsm", "xls", "pdf"],
-                                 accept_multiple_files=True, key="asn_up")
+    source_col, help_col = st.columns([2.3, 1], gap="large")
+    with help_col:
+        with st.container(border=True, key="asn_upload_help"):
+            ui.section("Before you import", "Expected goods first; inventory can follow later.")
+            st.markdown("**1. Select your document**")
+            st.caption("Excel or a text-based PDF. Multiple ASN files can be reviewed together.")
+            st.markdown("**2. Check the preview**")
+            st.caption("Review ASN numbers, handling units, quantity, unit of measure and mapped columns.")
+            st.markdown("**3. Confirm and save**")
+            st.caption("New receipts start as Awaiting Inventory. Saving an ASN does not complete a GRN.")
+    with source_col:
+        with st.container(border=True, key="asn_source"):
+            with st.expander("Source files and worksheets", expanded=not bool(SS["parsed_asn"])):
+                files = st.file_uploader("ASN files — Excel or PDF",
+                                         type=["xlsx", "xlsm", "xls", "pdf"],
+                                         accept_multiple_files=True, key="asn_up")
 
-        if files:
-            ui.section("Choose the source",
-                       "Pick the worksheet for an Excel file, or the table for a PDF.",
-                       1)
+                if files:
+                    ui.section("Choose the source",
+                               "Pick the worksheet for an Excel file, or the table for a PDF.",
+                               1)
 
-            choices = {}
-            for f in files:
-                b = f.getvalue()
-                if parsing.is_pdf(f.name, b):
-                    tables = parsing.list_pdf_tables(b)
-                    c1, c2 = st.columns([2, 3])
-                    c1.markdown(f"**{f.name}**")
-                    c1.caption(f"PDF · {parsing.pdf_page_count(b)} page(s)")
-                    if not tables:
-                        c2.error("No table found. This is probably a scanned PDF "
-                                 "with no text layer — upload an Excel file "
-                                 "instead.")
-                        continue
-                    labels = [t["label"] for t in tables]
-                    sel = c2.selectbox(f"Table — {f.name}", labels, key=f"pt_{f.name}",
-                                       label_visibility="collapsed")
-                    keys = [t["key"] for t in tables if t["label"] == sel]
-                    choices[f.name] = ("pdf", b, keys)
-                else:
-                    sheets = parsing.list_sheets(b)
-                    if not sheets:
-                        st.error(f"{f.name} — could not read any worksheet.")
-                        continue
-                    c1, c2 = st.columns([2, 3])
-                    c1.markdown(f"**{f.name}**")
-                    c1.caption(f"Excel · {len(sheets)} sheet(s)")
-                    sel = c2.selectbox(f"Sheet — {f.name}", sheets, key=f"sh_{f.name}",
-                                       label_visibility="collapsed")
-                    choices[f.name] = ("xlsx", b, sel)
+                    choices = {}
+                    for f in files:
+                        b = f.getvalue()
+                        if parsing.is_pdf(f.name, b):
+                            tables = parsing.list_pdf_tables(b)
+                            c1, c2 = st.columns([2, 3])
+                            c1.markdown(f"**{f.name}**")
+                            c1.caption(f"PDF · {parsing.pdf_page_count(b)} page(s)")
+                            if not tables:
+                                c2.error("No table found. This is probably a scanned PDF "
+                                         "with no text layer — upload an Excel file "
+                                         "instead.")
+                                continue
+                            labels = [t["label"] for t in tables]
+                            sel = c2.selectbox(f"Table — {f.name}", labels, key=f"pt_{f.name}",
+                                               label_visibility="collapsed")
+                            keys = [t["key"] for t in tables if t["label"] == sel]
+                            choices[f.name] = ("pdf", b, keys)
+                        else:
+                            sheets = parsing.list_sheets(b)
+                            if not sheets:
+                                st.error(f"{f.name} — could not read any worksheet.")
+                                continue
+                            c1, c2 = st.columns([2, 3])
+                            c1.markdown(f"**{f.name}**")
+                            c1.caption(f"Excel · {len(sheets)} sheet(s)")
+                            sel = c2.selectbox(f"Sheet — {f.name}", sheets, key=f"sh_{f.name}",
+                                               label_visibility="collapsed")
+                            choices[f.name] = ("xlsx", b, sel)
 
-            if st.button("Review imported data", type="primary", disabled=not choices):
-                SS["parsed_asn"] = {}
-                for fname, (kind, b, sel) in choices.items():
-                    if kind == "pdf":
-                        df, meta = parsing.parse_asn_pdf(b, sel)
-                        imgs = parsing.extract_pdf_images(b)
-                        src = meta.get("sheet", "PDF")
-                    else:
-                        df, meta = parsing.parse_asn(b, sel)
-                        imgs = parsing.extract_images(b)
-                        src = sel
-                    SS["parsed_asn"][fname] = {"df": df, "meta": meta, "images": imgs,
-                                               "sheet": src, "kind": kind,
-                                               "raw": b if kind == "pdf" else None}
-                st.rerun()
+                    if st.button("Review imported data", type="primary", disabled=not choices):
+                        SS["parsed_asn"] = {}
+                        for fname, (kind, b, sel) in choices.items():
+                            if kind == "pdf":
+                                df, meta = parsing.parse_asn_pdf(b, sel)
+                                imgs = parsing.extract_pdf_images(b)
+                                src = meta.get("sheet", "PDF")
+                            else:
+                                df, meta = parsing.parse_asn(b, sel)
+                                imgs = parsing.extract_images(b)
+                                src = sel
+                            SS["parsed_asn"][fname] = {"df": df, "meta": meta, "images": imgs,
+                                                       "sheet": src, "kind": kind,
+                                                       "raw": b if kind == "pdf" else None}
+                        st.rerun()
 
     if SS["parsed_asn"]:
         review_panel, guidance_panel = st.columns([2.3, 1], gap="large")
@@ -1153,17 +1169,37 @@ elif page == "Inventory":
         f"AX push: {'on' if auto_push else 'off'} · "
         f"email: {'on' if auto_mail else 'off'} (Setup → Automation).")
 
-    f = st.file_uploader("Inventory file", type=["xlsx", "xlsm", "xls"],
-                         key="inv_up")
+    selected_file = SS.get("inv_up")
+    previous_preview = SS.get("inventory_preview")
+    current_preview = bool(
+        selected_file and previous_preview
+        and previous_preview[0] == (selected_file.name, SS.get("inv_sheet"), selected_file.getvalue())
+        and not previous_preview[2].get("error") and not previous_preview[1].empty
+    )
+    ui.steps(["Select report", "Review inventory", "Confirm import"],
+             3 if current_preview else 2 if selected_file else 1)
+    source_col, help_col = st.columns([2.3, 1], gap="large")
+    with source_col:
+        with st.container(border=True, key="inventory_source"):
+            ui.section("Inventory report", "Choose the file exported from Korber.")
+            f = st.file_uploader("Inventory file", type=["xlsx", "xlsm", "xls"],
+                                 key="inv_up")
+    with help_col:
+        with st.container(border=True, key="inventory_upload_help"):
+            ui.section("What happens next", "Review the source before updating inventory.")
+            st.markdown("**Preview**")
+            st.caption("Read the selected worksheet and check the imported rows. Nothing is saved.")
+            st.markdown("**Import**")
+            st.caption("New pallet/item/lot rows are added; changed quantities are updated.")
+            st.markdown("**Compare**")
+            st.caption("When automatic reconciliation is enabled, eligible ASNs are compared and matching receipts move to the AX queue.")
 
     if f:
         b = f.getvalue()
         sheets = parsing.list_sheets(b)
         sheet = st.selectbox("Worksheet", sheets, key="inv_sheet")
 
-        preview_action, upload_action = st.columns([1, 1])
-        preview_requested = preview_action.button("Preview report", key="inv_preview", width="stretch")
-        upload_requested = upload_action.button("Upload & compare", type="primary", width="stretch")
+        preview_requested = st.button("Preview report", key="inv_preview", icon=":material/preview:")
         preview_key = (f.name, sheet, b)
         if preview_requested:
             preview_df, preview_meta = parsing.parse_inventory(b, sheet)
@@ -1190,6 +1226,22 @@ elif page == "Inventory":
                 with st.expander("Imported columns"):
                     show(pd.DataFrame(preview_meta["mapped"].items(),
                                       columns=["Excel column", "Imported field"]))
+
+        preview_valid = bool(preview and preview[0] == preview_key
+                             and not preview[2].get("error") and not preview[1].empty)
+        with st.container(border=True, key="inventory_confirm"):
+            ui.section("Confirm import", "This updates stored inventory and uses the automation settings shown above.")
+            # Binding confirmation to the exact source prevents an old approval
+            # from applying after the user changes the file or worksheet.
+            import hashlib
+            source_id = hashlib.sha256(b + sheet.encode("utf-8")).hexdigest()[:16]
+            confirmed = st.checkbox("I have reviewed this report and want to update inventory.",
+                                    key=f"inv_confirm_{source_id}", disabled=not preview_valid)
+            if not preview_valid:
+                st.caption("Preview a valid report first to enable import.")
+            upload_requested = st.button("Upload & compare" if auto_recon else "Import inventory",
+                                         type="primary", icon=":material/cloud_upload:",
+                                         disabled=not (preview_valid and confirmed))
 
         if upload_requested:
             SS.pop("inventory_comparison_preview", None)
@@ -1396,55 +1448,72 @@ elif page == "Reconciliation":
                  "Upload an ASN document first.")
         st.stop()
 
-    src = st.radio("Inventory source",
-                   ["Stored INVENTORY sheet", "The file uploaded in this session"],
-                   horizontal=True)
-    if src.startswith("Stored"):
-        inv = pipeline.from_sheet_rows(gsheets.get_df("INVENTORY"))
-        note = f"INVENTORY sheet · {len(inv)} rows"
-        if inv.empty:
-            st.warning("The INVENTORY sheet is empty.")
-            st.stop()
-    else:
-        inv = SS.get("inv_df")
-        note = SS.get("inv_note", "")
-        if inv is None or inv.empty:
-            st.warning("No inventory uploaded in this session.")
-            st.stop()
-    st.caption(note)
+    controls_col, guide_col = st.columns([2, 1], gap="large")
+    with guide_col, st.container(border=True, key="reconciliation_guide"):
+        ui.section("Choose how to compare", "Use a preview to inspect results before saving changes.")
+        st.markdown("**Preview selected ASNs**")
+        st.caption("Calculates line matches against the chosen inventory. Receipt statuses, queues and logs remain unchanged.")
+        st.markdown("**Run reconciliation**")
+        st.caption("Saves comparison results and applies the selected queue and email options.")
+        st.markdown("**Inventory can arrive later**")
+        st.caption("ASNs without related inventory or a previous comparison remain Awaiting Inventory.")
+    with controls_col, st.container(border=True, key="reconciliation_controls"):
+        ui.section("Comparison source", "Select inventory and the receipts to check.")
+        src = st.radio("Inventory source",
+                       ["Stored INVENTORY sheet", "The file uploaded in this session"],
+                       horizontal=True)
+        if src.startswith("Stored"):
+            inv = pipeline.from_sheet_rows(gsheets.get_df("INVENTORY"))
+            note = f"INVENTORY sheet · {len(inv)} rows"
+            if inv.empty:
+                st.warning("The INVENTORY sheet is empty.")
+                st.stop()
+        else:
+            inv = SS.get("inv_df")
+            note = SS.get("inv_note", "")
+            if inv is None or inv.empty:
+                st.warning("No inventory uploaded in this session.")
+                st.stop()
+        st.caption(note)
 
-    summ_all = gsheets.get_df("ASN_SUMMARY")
-    done = set(summ_all.loc[summ_all["OVERALL"] == schema.S_COMPLETE, "ASN NO"]) \
-        if not summ_all.empty else set()
-    asn_opts = sorted({clean(a) for a in det_all["ASN NO"] if clean(a)})
-    picked = st.multiselect("ASNs to check", asn_opts,
-                            default=[a for a in asn_opts if a not in done])
+        summ_all = gsheets.get_df("ASN_SUMMARY")
+        done = set(summ_all.loc[summ_all["OVERALL"] == schema.S_COMPLETE, "ASN NO"]) \
+            if not summ_all.empty else set()
+        asn_opts = sorted({clean(a) for a in det_all["ASN NO"] if clean(a)})
+        picked = st.multiselect("ASNs to check", asn_opts,
+                                default=[a for a in asn_opts if a not in done])
 
-    c1, c2, c3 = st.columns(3)
-    push = c1.checkbox("Move tallied ASNs to AX GRN Pending", value=True)
-    mail = c2.checkbox("Generate the mismatch email", value=True)
-    c3.caption("Run reconciliation saves changes. Preview selected ASNs only calculates results.")
+        st.caption(f"{len(picked)} receipt(s) selected")
+        with st.expander("Saved-run options"):
+            push = st.checkbox("Move tallied ASNs to AX GRN Pending", value=True)
+            mail = st.checkbox("Generate the mismatch email", value=True)
+            st.caption("These options apply only to Run reconciliation. Preview does not update queues or email logs.")
+        ui.section("Compare selected receipts", "Preview calculates results. Run reconciliation also saves them.")
 
-    preview_action, save_action = st.columns(2)
-    if preview_action.button("Preview selected ASNs", disabled=not picked, width="stretch"):
-        with st.spinner("Calculating preview..."):
-            SS["recon"] = pipeline.preview_reconcile(
-                inv, cfg_recon(), det_all, summ_all, asns=picked, note=note)
-        SS["recon_is_preview"] = True
-        st.rerun()
+        preview_action, save_action = st.columns(2)
+        if preview_action.button("Preview selected ASNs", icon=":material/preview:", disabled=not picked, width="stretch"):
+            with st.spinner("Calculating preview..."):
+                SS["recon"] = pipeline.preview_reconcile(
+                    inv, cfg_recon(), det_all, summ_all, asns=picked, note=note)
+            SS["recon_is_preview"] = True
+            st.rerun()
 
-    if save_action.button("Run reconciliation", type="primary", disabled=not picked, width="stretch"):
-        with st.spinner("Reconciling..."):
-            res = pipeline.auto_reconcile(
-                inv, cfg_recon(), user=SS["user"] or "manual",
-                asns=picked, note=note, push_ax=push, make_email=mail)
-        SS["recon"] = res
-        SS["recon_is_preview"] = False
-        if res.get("email"):
-            SS["email"] = res["email"]
-        st.rerun()
+        if save_action.button("Run reconciliation", type="primary", icon=":material/sync:", disabled=not picked, width="stretch"):
+            with st.spinner("Reconciling..."):
+                res = pipeline.auto_reconcile(
+                    inv, cfg_recon(), user=SS["user"] or "manual",
+                    asns=picked, note=note, push_ax=push, make_email=mail)
+            SS["recon"] = res
+            SS["recon_is_preview"] = False
+            if res.get("email"):
+                SS["email"] = res["email"]
+            st.rerun()
 
     R = SS.get("recon")
+    if R:
+        st.caption(f"Last result: {R.get('run_at', '')} · {R.get('note', '')}")
+        st.caption("Result ASNs: " + ", ".join(str(a) for a in R.get("asns", [])))
+        st.caption("Results below belong to the last comparison. Run a new preview after changing the source or selection.")
     if R and SS.get("recon_is_preview"):
         st.info("Preview only. Receipt statuses, queues, discrepancy records and email logs are unchanged.")
     if R and R.get("skipped"):
@@ -1504,18 +1573,22 @@ elif page == "ASN Register":
                  "Start from the ASN Upload page.")
         st.stop()
 
-    c1, c2, c3 = st.columns(3)
-    f_status = c1.multiselect("Overall receipt status", sorted({s for s in summ["OVERALL"] if s}))
-    f_korber = c2.multiselect("Korber GRN", sorted({s for s in summ["KORBER GRN"] if s}))
-    f_asn = c3.text_input("Search an ASN")
+    with st.container(border=True, key="register_filters"):
+        c1, c2, c3 = st.columns(3)
+        f_status = c1.multiselect("Overall receipt status", sorted({s for s in summ["OVERALL"] if s}))
+        f_korber = c2.multiselect("Korber GRN", sorted({s for s in summ["KORBER GRN"] if s}))
+        f_asn = c3.text_input("Search ASN or supplier", key="register_search")
 
-    v = summ.copy()
-    if f_status:
-        v = v[v["OVERALL"].isin(f_status)]
-    if f_korber:
-        v = v[v["KORBER GRN"].isin(f_korber)]
-    if f_asn.strip():
-        v = v[v["ASN NO"].astype(str).str.contains(f_asn.strip(), case=False, na=False, regex=False)]
+        v = summ.copy()
+        if f_status:
+            v = v[v["OVERALL"].isin(f_status)]
+        if f_korber:
+            v = v[v["KORBER GRN"].isin(f_korber)]
+        if f_asn.strip():
+            q = f_asn.strip()
+            searchable = v.reindex(columns=["ASN NO", "VENDOR CODE", "SUPPLIER DESC"]).fillna("")
+            v = v.loc[searchable.astype(str).apply(
+                lambda col: col.str.contains(q, case=False, regex=False, na=False)).any(axis=1)]
 
     ui.stats([
         {"value": len(v), "label": "ASNs"},
@@ -1526,47 +1599,66 @@ elif page == "ASN Register":
          "label": "Lines with issues", "tone": "danger"},
     ], cols=4)
 
-    st.markdown("##### Receipt summary")
-    summary_view = v.reindex(columns=["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES", "OVERALL"])
-    show(summary_view.rename(columns={"ASN NO": "ASN", "VENDOR CODE": "Supplier",
-                                     "TOTAL LINES": "Expected lines", "MATCHED LINES": "Matched lines",
-                                     "OVERALL": "Receipt status"}))
-    with st.expander("All receipt fields"):
-        show(v)
+    if v.empty:
+        st.info("No receipts match these filters. Change the status or search to see more ASNs.")
+        st.stop()
 
-    st.markdown("##### Details")
-    pick = st.selectbox("Select an ASN", ["All ASNs"] + list(v["ASN NO"].astype(str)))
-    visible_details = det[det["ASN NO"].astype(str).isin(v["ASN NO"].astype(str))]
-    d2 = visible_details if pick == "All ASNs" else visible_details[
-        visible_details["ASN NO"].astype(str) == pick
-    ]
+    summary_col, receipt_col = st.columns([1.8, 1], gap="large")
+    with summary_col:
+        with st.container(border=True, key="register_summary"):
+            ui.section("Receipt register", "Choose a receipt to inspect its progress and handling units.")
+            st.caption(f"{len(v)} receipt(s) in view")
+            selected_asn = st.selectbox("Select an ASN", list(v["ASN NO"].astype(str)), key="register_asn")
+            summary_view = v.reindex(columns=["ASN NO", "VENDOR CODE", "TOTAL LINES", "MATCHED LINES", "OVERALL"])
+            show(summary_view.rename(columns={"ASN NO": "ASN", "VENDOR CODE": "Supplier",
+                                             "TOTAL LINES": "Expected lines", "MATCHED LINES": "Matched lines",
+                                             "OVERALL": "Receipt status"}))
+            with st.expander("All receipt fields"):
+                show(v)
+    with receipt_col:
+        with st.container(border=True, key="register_receipt"):
+            r = v.loc[v["ASN NO"].astype(str).eq(selected_asn)].iloc[0]
+            st.markdown(f"**{ui.esc(selected_asn)}**")
+            st.caption(f"Supplier: {clean(r.get('VENDOR CODE')) or 'Not recorded'}")
+            ui.receipt_details(r, vertical=True)
+            if r["OVERALL"] == schema.S_COMPLETE:
+                st.markdown(ui.badge("Fully complete", "ok"), unsafe_allow_html=True)
+            elif r["STATUS"] == schema.S_AWAITING_INVENTORY:
+                st.markdown(ui.badge("Awaiting inventory", "muted"), unsafe_allow_html=True)
+            elif r["KORBER GRN"] == schema.K_DONE:
+                st.markdown(ui.badge("Ready for AX", "info"), unsafe_allow_html=True)
+            else:
+                st.markdown(ui.badge("Needs attention", "warn"), unsafe_allow_html=True)
 
-    if pick != "All ASNs":
-        row = v[v["ASN NO"].astype(str) == pick]
-        if not row.empty:
-            r = row.iloc[0]
-            ui.receipt_details(r)
-            st.markdown(
-                f"**{pick}** &nbsp; {pill(r['STATUS'] or schema.S_NEW)} &nbsp; "
-                f"Korber GRN `{r['KORBER GRN']}` &nbsp; AX GRN `{r['AX GRN']}` &nbsp; "
-                f"{pill(r['OVERALL'] or schema.S_GRN_PENDING)}",
-                unsafe_allow_html=True)
-    show(d2.reindex(columns=["ASN NO", "HU ID", "ITEM NUMBER", "LOT NUMBER",
-                            "QTY", "UOM", "MATCH STATUS"]).rename(columns={
-        "ASN NO": "ASN", "HU ID": "Handling unit", "ITEM NUMBER": "Item",
-        "LOT NUMBER": "Lot", "QTY": "Quantity", "MATCH STATUS": "Comparison"
-    }))
-    with st.expander("All line fields and audit details"):
-        show(d2)
+    with st.container(border=True, key="register_lines"):
+        ui.section("Handling unit details", "Quantities stay attached to their units of measure.")
+        line_scope = st.radio("Lines to show", ["Selected receipt", "All filtered receipts"], horizontal=True, key="register_line_scope")
+        visible_details = det.loc[det["ASN NO"].astype(str).isin(v["ASN NO"].astype(str))]
+        d2 = visible_details if line_scope == "All filtered receipts" else visible_details.loc[
+            visible_details["ASN NO"].astype(str).eq(selected_asn)]
+        line_query = st.text_input("Search handling unit, item or lot", key="register_line_search")
+        if line_query.strip():
+            searchable = d2.reindex(columns=["HU ID", "ITEM NUMBER", "LOT NUMBER"]).fillna("")
+            d2 = d2.loc[searchable.astype(str).apply(
+                lambda col: col.str.contains(line_query.strip(), case=False, regex=False)).any(axis=1)]
+        st.caption(f"{len(d2)} line(s) in view")
+        show(d2.reindex(columns=["ASN NO", "HU ID", "ITEM NUMBER", "LOT NUMBER",
+                                "QTY", "UOM", "MATCH STATUS"]).rename(columns={
+            "ASN NO": "ASN", "HU ID": "Handling unit", "ITEM NUMBER": "Item",
+            "LOT NUMBER": "Lot", "QTY": "Quantity", "MATCH STATUS": "Comparison"
+        }), empty_msg="No handling units match this selection.")
+        with st.expander("All line fields and audit details"):
+            show(d2)
+        st.caption("Export contains the filtered receipt summary and the lines currently in view.")
+        st.download_button(
+            "Download the register",
+            reporting.build_excel({"Summary": v, "Details": d2}),
+            file_name=f"ASN_Register_{date.today():%Y%m%d}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            icon=":material/download:")
 
-    st.download_button(
-        "Download the register",
-        reporting.build_excel({"Summary": v, "Details": d2}),
-        file_name=f"ASN_Register_{date.today():%Y%m%d}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
-    if pick != "All ASNs":
-        with st.expander(f"Delete {pick}"):
+    if selected_asn != "All ASNs":
+        with st.expander(f"Delete {selected_asn}"):
             if SS["role"] != "admin":
                 st.caption("Admin only — sign in from the sidebar. Full options "
                            "are on the Maintenance page.")
@@ -1577,7 +1669,7 @@ elif page == "ASN Register":
                 if st.button("Delete", disabled=t.strip().upper() != "DELETE"):
                     res = {}
                     for k in ("ASN_SUMMARY", "ASN_DETAIL", "DISCREPANCY", "AX_GRN"):
-                        res[k] = gsheets.delete_where(k, "ASN NO", [pick])
+                        res[k] = gsheets.delete_where(k, "ASN NO", [selected_asn])
                     st.success("Deleted — " +
                                ", ".join(f"{k}: {n}" for k, n in res.items()))
                     st.rerun()
@@ -1592,28 +1684,31 @@ elif page == "Search":
     SEARCHABLE = ["ASN_DETAIL", "ASN_SUMMARY", "INVENTORY", "DISCREPANCY",
                   "AX_GRN", "RECON_LOG", "EMAIL_LOG", "ATTACHMENTS"]
 
-    c1, c2 = st.columns([3, 2])
-    term = c1.text_input("Search", placeholder="ETHT0726 · 26AUG_UPPD_40659 · GRN-40196",
-                         key="q_term")
-    where = c2.multiselect("Sheets", SEARCHABLE,
-                           default=["ASN_DETAIL", "ASN_SUMMARY", "INVENTORY",
-                                    "ATTACHMENTS"])
+    with st.container(border=True, key="search_controls"):
+        ui.section("Find a record", "Search across receiving documents, inventory and posting history.")
+        c1, c2 = st.columns([3, 2])
+        term = c1.text_input("Search", placeholder="ETHT0726 · 26AUG_UPPD_40659 · GRN-40196",
+                             key="q_term")
+        where = c2.multiselect("Search in", SEARCHABLE,
+                               format_func=lambda key: {"ASN_DETAIL": "ASN lines", "ASN_SUMMARY": "ASN receipts", "INVENTORY": "Inventory", "DISCREPANCY": "Discrepancies", "AX_GRN": "AX postings", "RECON_LOG": "Comparison history", "EMAIL_LOG": "Email history", "ATTACHMENTS": "Attachments"}[key],
+                               default=["ASN_DETAIL", "ASN_SUMMARY", "INVENTORY",
+                                        "ATTACHMENTS"])
 
-    with st.expander("Search matching options"):
-        c1, c2, c3 = st.columns(3)
-        exact = c1.checkbox("Exact match", value=False)
-        case = c2.checkbox("Case sensitive", value=False)
-        limit = int(c3.number_input("Max results per sheet", value=300.0,
-                                    min_value=20.0, max_value=3000.0, step=50.0))
+        with st.expander("Search matching options"):
+            c1, c2, c3 = st.columns(3)
+            exact = c1.checkbox("Exact match", value=False)
+            case = c2.checkbox("Case sensitive", value=False)
+            limit = int(c3.number_input("Max results per sheet", value=300.0,
+                                        min_value=20.0, max_value=3000.0, step=50.0))
 
-    with st.expander("Filter by a specific column"):
-        adv_sheet = st.selectbox("Sheet", ["None"] + SEARCHABLE, key="adv_sh")
-        adv_col, adv_val = "None", ""
-        if adv_sheet != "None":
-            adv_col = st.selectbox("Column",
-                                   ["None"] + schema.SHEETS[adv_sheet]["headers"],
-                                   key="adv_col")
-            adv_val = st.text_input("Value", key="adv_val")
+        with st.expander("Filter by a specific column"):
+            adv_sheet = st.selectbox("Sheet", ["None"] + SEARCHABLE, key="adv_sh")
+            adv_col, adv_val = "None", ""
+            if adv_sheet != "None":
+                adv_col = st.selectbox("Column",
+                                       ["None"] + schema.SHEETS[adv_sheet]["headers"],
+                                       key="adv_col")
+                adv_val = st.text_input("Value", key="adv_val")
 
     if not term.strip() and adv_sheet == "None":
         st.info("Type something to search. HU ids, ASN numbers, items, lots, GRN "
@@ -1745,60 +1840,94 @@ elif page == "Pending List":
 
     register_panel, followup_panel = st.columns([1.8, 1], gap="large")
     with register_panel:
-        ui.section("Pending register", "Filter open work or review cleared hold history.")
-        c1, c2, c3 = st.columns(3)
-        f_stage = c1.multiselect("Stage", [schema.STAGE_KORBER, schema.STAGE_AX])
-        f_stat = c2.multiselect("Status", [schema.P_OPEN, schema.P_CLEARED],
-                                default=[schema.P_OPEN])
-        f_txt = c3.text_input("Search an ASN or reason")
+        with st.container(border=True, key="pending_register"):
+            ui.section("Pending register", "Filter open work or review cleared hold history.")
+            c1, c2, c3 = st.columns(3)
+            f_stage = c1.multiselect("Stage", [schema.STAGE_KORBER, schema.STAGE_AX])
+            f_stat = c2.multiselect("Status", [schema.P_OPEN, schema.P_CLEARED],
+                                    default=[schema.P_OPEN])
+            f_txt = c3.text_input("Search an ASN or reason")
 
-        v = pend.copy()
-        if f_stage:
-            v = v[v["STAGE"].isin(f_stage)]
-        if f_stat:
-            v = v[v["STATUS"].isin(f_stat)]
-        if f_txt.strip():
-            q = f_txt.strip()
-            v = v[v.apply(lambda r: q.lower() in " ".join(
-                str(x).lower() for x in r.values), axis=1)]
+            v = pend.copy()
+            if f_stage:
+                v = v[v["STAGE"].isin(f_stage)]
+            if f_stat:
+                v = v[v["STATUS"].isin(f_stat)]
+            if f_txt.strip():
+                q = f_txt.strip()
+                v = v[v.apply(lambda r: q.lower() in " ".join(
+                    str(x).lower() for x in r.values), axis=1)]
 
-        show(pick(v, ["ASN NO", "STAGE", "REASON", "REMARK", "FOLLOW UP", "STATUS"]),
-             empty_msg="Nothing is on hold.")
+            st.caption(f"{len(v)} hold(s) in view · {len(openp)} open across the register")
+            if v.empty:
+                st.info("No holds match these filters. Clear the search or include cleared holds to review history.")
+            for idx, hold in v.head(10).iterrows():
+                with st.container(border=True, key=f"pending_row_{idx}"):
+                    identity, action = st.columns([1.7, 1])
+                    identity.markdown(f'<div class="queue-identity"><strong>{ui.esc(hold["ASN NO"])}</strong>'
+                                      f'<span>{ui.esc(hold["STAGE"])} · {ui.esc(hold["REASON"])}</span></div>',
+                                      unsafe_allow_html=True)
+                    identity.markdown(ui.badge(hold["STATUS"], "ok" if hold["STATUS"] == schema.P_CLEARED else "warn"), unsafe_allow_html=True)
+                    st.caption(f"Remark: {clean(hold['REMARK']) or 'No remark recorded'}")
+                    st.caption(f"Follow up: {clean(hold['FOLLOW UP']) or 'Unassigned'} · Priority: {hold['PRIORITY']}")
+                    if hold["STATUS"] == schema.P_OPEN and str(hold["ASN NO"]) in asn_opts:
+                        if action.button("Review hold", key=f"pending_select_{idx}", icon=":material/arrow_forward:", use_container_width=True):
+                            SS["pending_followup_asn"] = str(hold["ASN NO"])
+                            SS[f"hold_stage_{hold['ASN NO']}"] = str(hold["STAGE"])
+                            st.rerun()
+                    else:
+                        action.caption("Retained history")
+                    with st.expander("Hold audit details"):
+                        st.caption(f"Raised: {hold['RAISED AT']} · {hold['RAISED BY']}")
+                        if clean(hold.get("CLEARED AT")):
+                            st.caption(f"Cleared: {hold['CLEARED AT']} · {hold['CLEARED BY']}")
+                        st.write(clean(hold.get("NOTE")) or "No additional note.")
+            if len(v) > 10:
+                st.caption("Showing the first 10 holds. Narrow the filters or download the full filtered list.")
 
-        if not v.empty:
-            c1, c2 = st.columns(2)
-            with c1:
-                with st.expander("Clear a hold"):
-                    ids = st.multiselect("Pending id", list(v["PENDING ID"]))
-                    cnote = st.text_input("Closing note", key="clear_note")
-                    if st.button("Clear", disabled=not ids):
-                        pipeline.clear_pending(ids, SS["user"] or "unknown", cnote)
-                        st.success(f"{len(ids)} cleared.")
-                        st.rerun()
-            with c2:
-                st.download_button(
-                    "Download the pending list",
-                    reporting.build_excel({"Pending": v}),
-                    file_name=f"Pending_{date.today():%Y%m%d}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    width="stretch")
+            if not v.empty:
+                c1, c2 = st.columns(2)
+                with c1:
+                    with st.expander("Clear a hold"):
+                        ids = st.multiselect("Pending id", list(v["PENDING ID"]))
+                        cnote = st.text_input("Closing note", key="clear_note")
+                        if st.button("Clear", disabled=not ids):
+                            pipeline.clear_pending(ids, SS["user"] or "unknown", cnote)
+                            st.success(f"{len(ids)} cleared.")
+                            st.rerun()
+                with c2:
+                    st.download_button(
+                        "Download the pending list",
+                        reporting.build_excel({"Pending": v}),
+                        file_name=f"Pending_{date.today():%Y%m%d}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        width="stretch")
 
-        with st.expander("Complete hold history and audit fields"):
-            show(pend)
+            with st.expander("Complete hold history and audit fields"):
+                show(pend)
     with followup_panel:
-        with st.container(border=True):
+        with st.container(border=True, key="pending_followup"):
             st.markdown("### Hold details & follow-up")
             st.caption("Reconciliation maintains automatic holds. Remarks record follow-up; "
                        "they do not change receipt completion.")
             c1, c2 = st.columns(2)
-            r_asn = c1.selectbox("ASN", asn_opts or ["—"])
+            if SS.get("pending_followup_asn") not in (asn_opts or ["—"]):
+                SS["pending_followup_asn"] = (asn_opts or ["—"])[0]
+            r_asn = c1.selectbox("ASN", asn_opts or ["—"], key="pending_followup_asn")
             receipt = summ.loc[summ["ASN NO"].astype(str).eq(r_asn)]
             default_ax = not receipt.empty and receipt.iloc[0]["KORBER GRN"] == schema.K_DONE
-            r_stage = c2.selectbox("Stage", [schema.STAGE_KORBER, schema.STAGE_AX],
-                                   index=int(default_ax), key=f"hold_stage_{r_asn}")
+            stage_key = f"hold_stage_{r_asn}"
+            if stage_key not in SS:
+                SS[stage_key] = schema.STAGE_AX if default_ax else schema.STAGE_KORBER
+            r_stage = c2.selectbox("Stage", [schema.STAGE_KORBER, schema.STAGE_AX], key=stage_key)
             existing = openp.loc[openp["ASN NO"].astype(str).eq(r_asn)
                                  & openp["STAGE"].eq(r_stage)]
             saved = existing.iloc[-1] if not existing.empty else {}
+            if not existing.empty:
+                st.markdown(ui.badge("Existing open hold", "warn"), unsafe_allow_html=True)
+                st.caption(f"Raised {saved.get('RAISED AT', '')} · {saved.get('RAISED BY', '')}")
+            elif r_asn != "—":
+                st.caption("No open hold at this stage. Saving creates a new hold.")
             field_key = f"hold_{r_asn}_{r_stage}"
             c1, c2 = st.columns(2)
             reasons = schema.PENDING_REASONS.get(r_stage, ["Other"])
@@ -1865,16 +1994,17 @@ elif page == "Pending List":
                 if moved or still_held:
                     st.rerun()
 
-    ui.section("Finalize summary report",
-               "Pending, discrepancies and completed ASNs in one workbook.")
-    st.caption(f"Prepared by: {SS['user'] or 'Select an operator'}")
-    st.caption("Includes Overview, Pending, Pending register, Discrepancies, "
-               "Completed, All ASN and Line details.")
-    st.download_button(
-        "Download the finalize report", finalize_bytes(),
-        file_name=f"Finalize_Summary_{date.today():%Y%m%d}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        type="primary")
+    with st.container(border=True, key="pending_exports"):
+        ui.section("Finalize summary report",
+                   "Pending, discrepancies and completed ASNs in one workbook.")
+        st.caption(f"Prepared by: {SS['user'] or 'Select an operator'}")
+        st.caption("Includes Overview, Pending, Pending register, Discrepancies, "
+                   "Completed, All ASN and Line details.")
+        st.download_button(
+            "Download the finalize report", finalize_bytes(),
+            file_name=f"Finalize_Summary_{date.today():%Y%m%d}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            type="primary")
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1889,39 +2019,65 @@ elif page == "Discrepancies":
                  "Every reconciled line has tallied against the inventory.")
         st.stop()
 
+    ui.stats([
+        {"value": int(disc["STATUS"].eq(schema.D_OPEN).sum()), "label": "Open findings", "tone": "danger"},
+        {"value": disc.loc[disc["STATUS"].eq(schema.D_OPEN), "ASN NO"].nunique(), "label": "ASNs needing review", "tone": "warn"},
+        {"value": int(disc["STATUS"].eq(schema.D_RESOLVED).sum()), "label": "Auto-resolved", "tone": "ok"},
+    ], cols=3)
     issue_queue, issue_detail = st.columns([1, 1.7], gap="large")
     with issue_queue:
-        c1, c2 = st.columns(2)
-        c3, c4 = st.columns(2)
-        f_run = c1.selectbox("Reconciliation run", ["All runs"] +
-                             sorted({r for r in disc["RUN ID"] if r}, reverse=True))
-        f_type = c2.multiselect("Type", sorted({t for t in disc["DISCREPANCY TYPE"] if t}))
-        f_sev = c3.multiselect("Severity", sorted({s for s in disc["SEVERITY"] if s}))
-        statuses = sorted({s for s in disc["STATUS"] if s})
-        f_st = c4.multiselect("Status", statuses,
-                              default=[schema.D_OPEN] if schema.D_OPEN in statuses else [])
+        with st.container(border=True, key="discrepancy_queue"):
+            ui.section("Issue queue", "Filter current findings or inspect retained history.")
+            issue_query = st.text_input("Search ASN or handling unit", key="disc_search")
+            c1, c2 = st.columns(2)
+            c3, c4 = st.columns(2)
+            f_run = c1.selectbox("Reconciliation run", ["All runs"] +
+                                 sorted({r for r in disc["RUN ID"] if r}, reverse=True))
+            f_type = c2.multiselect("Type", sorted({t for t in disc["DISCREPANCY TYPE"] if t}))
+            f_sev = c3.multiselect("Severity", sorted({s for s in disc["SEVERITY"] if s}))
+            statuses = sorted({s for s in disc["STATUS"] if s})
+            f_st = c4.multiselect("Status", statuses,
+                                  default=[schema.D_OPEN] if schema.D_OPEN in statuses else [])
 
-        v = disc.copy()
-        if f_run != "All runs":
-            v = v[v["RUN ID"] == f_run]
-        if f_type:
-            v = v[v["DISCREPANCY TYPE"].isin(f_type)]
-        if f_sev:
-            v = v[v["SEVERITY"].isin(f_sev)]
-        if f_st:
-            v = v[v["STATUS"].isin(f_st)]
+            v = disc.copy()
+            if f_run != "All runs":
+                v = v[v["RUN ID"] == f_run]
+            if f_type:
+                v = v[v["DISCREPANCY TYPE"].isin(f_type)]
+            if f_sev:
+                v = v[v["SEVERITY"].isin(f_sev)]
+            if f_st:
+                v = v[v["STATUS"].isin(f_st)]
 
-        st.caption(f"{len(v)} finding(s) in view · {v['ASN NO'].nunique()} ASN(s) · "
-                   f"{int(disc['STATUS'].eq(schema.D_RESOLVED).sum())} auto-resolved to date")
+            if issue_query.strip():
+                q = issue_query.strip()
+                v = v.loc[v["ASN NO"].astype(str).str.contains(q, case=False, regex=False)
+                          | v["HU ID"].astype(str).str.contains(q, case=False, regex=False)]
 
-        g = (v.assign(_a=v["ASN QTY"].map(to_num), _i=v["INV QTY"].map(to_num))
-               .groupby(["ASN NO", "DISCREPANCY TYPE", "STATUS"])
-               .agg(Lines=("DISC ID", "count"), ASN_Qty=("_a", "sum"),
-                    INV_Qty=("_i", "sum")).reset_index())
-        g["Qty_Diff"] = g["INV_Qty"] - g["ASN_Qty"]
+            st.caption(f"{len(v)} finding(s) in view · {v['ASN NO'].nunique()} ASN(s) · "
+                       f"{int(disc['STATUS'].eq(schema.D_RESOLVED).sum())} auto-resolved to date")
 
-        ui.section("Discrepancy queue", "Original findings and their current resolution status.")
-        show(g[["ASN NO", "DISCREPANCY TYPE", "STATUS", "Lines"]])
+            g = (v.assign(_a=pd.to_numeric(v["ASN QTY"], errors="coerce").fillna(0),
+                          _i=pd.to_numeric(v["INV QTY"], errors="coerce").fillna(0))
+                   .groupby(["ASN NO", "DISCREPANCY TYPE", "STATUS"])
+                   .agg(Lines=("DISC ID", "count"), ASN_Qty=("_a", "sum"),
+                        INV_Qty=("_i", "sum")).reset_index())
+            g["Qty_Diff"] = g["INV_Qty"] - g["ASN_Qty"]
+
+            if v.empty:
+                st.info("No findings match these filters. Change the status to review history.")
+            for idx, finding in v.head(12).iterrows():
+                tone = "danger" if finding["STATUS"] == schema.D_OPEN else "ok" if finding["STATUS"] == schema.D_RESOLVED else "muted"
+                with st.container(key=f"disc_queue_row_{idx}"):
+                    st.markdown(f'<div class="queue-identity"><strong>{ui.esc(finding["ASN NO"])}</strong>'
+                                f'<span>HU {ui.esc(finding["HU ID"])}</span></div>', unsafe_allow_html=True)
+                    st.markdown(ui.badge(finding["STATUS"], tone) + " " + ui.badge(finding["SEVERITY"], "warn") , unsafe_allow_html=True)
+                    if st.button(str(finding["DISCREPANCY TYPE"]), key=f"disc_select_{idx}",
+                                 icon=":material/arrow_forward:", use_container_width=True):
+                        SS["review_discrepancy"] = str(finding["DISC ID"])
+                        st.rerun()
+            if len(v) > 12:
+                st.caption("Showing the first 12 findings. Narrow the filters or use the selector to review others.")
     with issue_detail:
         if not v.empty:
             ui.section("Review a discrepancy", "Compare the latest saved line with its inventory result.")
@@ -1938,10 +2094,15 @@ elif page == "Discrepancies":
                 details["ASN NO"].astype(str).eq(str(issue["ASN NO"]))
                 & details["HU ID"].astype(str).eq(str(issue["HU ID"]))
             ] if not details.empty else pd.DataFrame()
-            with st.container(border=True):
+            with st.container(border=True, key="discrepancy_detail"):
                 st.markdown(f"**ASN {ui.esc(issue['ASN NO'])} · HU {ui.esc(issue['HU ID'])}**")
                 st.caption(f"Discrepancy record: {issue['STATUS']} · {issue['DISCREPANCY TYPE']}")
-                st.caption("Original finding when this discrepancy was raised:")
+                st.caption("Original finding · quantities at the time this issue was raised")
+                ui.stats([
+                    {"value": clean(issue["ASN QTY"]) or "—", "label": "ASN expected", "note": "Recorded at detection"},
+                    {"value": clean(issue["INV QTY"]) or "0", "label": "Inventory found", "note": "Recorded at detection", "tone": "info"},
+                    {"value": clean(issue["QTY DIFF"]) or "—", "label": "Difference", "note": "Inventory minus ASN", "tone": "warn"},
+                ], cols=3)
                 st.write(clean(issue["DETAIL"]))
                 if clean(issue["STATUS"]) == schema.D_RESOLVED:
                     st.success("Resolved automatically. The original finding above is retained as history.")
@@ -1965,8 +2126,15 @@ elif page == "Discrepancies":
                     show(comparison, height=180)
                 else:
                     st.info("No current ASN line is available. The discrepancy record above is retained.")
-                st.info("Corrected inventory is compared on upload. Matching lines resolve automatically. "
-                        "Manual closure records a decision; it does not correct inventory.")
+                ui.section("Next action", "Choose the action that matches the finding's current state.")
+                if clean(issue["STATUS"]) == schema.D_OPEN:
+                    st.warning("Check the source document and the latest Korber inventory. Upload a corrected report when available, then compare again.")
+                else:
+                    st.info("This is retained history. Check the current comparison above before taking further action.")
+                st.caption("Matching lines resolve automatically after comparison. Manual closure records a decision and does not correct inventory.")
+                if "Inventory" in PAGES and st.button("Open inventory upload", icon=":material/upload_file:", key="disc_open_inventory"):
+                    SS["page"] = "Inventory"
+                    st.rerun()
                 if "Reconciliation" in PAGES and st.button(
                     "Open reconciliation", key="disc_open_recon"
                 ):
@@ -2014,10 +2182,16 @@ elif page == "Attachments":
          "ASN No, Invoice Number or file name, then download it", "📎")
 
     if not storage.enabled():
-        ui.empty("📎", "Cloudflare R2 is not connected",
-                 "Document storage has not been connected. ASN and inventory "
-                 "data can still be imported. Ask your administrator to connect "
-                 "document storage before adding attachments.")
+        with st.container(border=True, key="attachments_unavailable"):
+            ui.section("Document storage is not connected", "ASN and inventory processing remain available.")
+            st.info("Photos, invoices and delivery documents can be linked to ASNs after document storage is connected.")
+            st.markdown("**Continue working with your receipts**")
+            st.caption("Review expected goods in the register, or compare an inventory report. Ask your administrator to connect document storage before uploading attachments.")
+            c1, c2 = st.columns(2)
+            for col, destination, label in [(c1, "ASN Register", "Open ASN register"), (c2, "Inventory", "Open inventory")]:
+                if destination in PAGES and col.button(label, use_container_width=True):
+                    SS["page"] = destination
+                    st.rerun()
         st.stop()
 
     att = gsheets.get_df("ATTACHMENTS")
@@ -2109,17 +2283,18 @@ elif page == "Attachments":
                  "Pick an ASN above to add the first one.")
         st.stop()
 
-    a, b, c = st.columns(3)
-    kpi(a, len(att), "Files")
-    kpi(b, att["ASN NO"].astype(str).str.strip().nunique(), "ASN No covered")
-    kpi(c, fmt_num(att["SIZE KB"].map(to_num).sum() / 1024), "Total size (MB)")
-
-    ui.section("Find a file", "Search by ASN No, Invoice Number or file name.", 2)
-    q1, q2, q3 = st.columns([2, 1, 1])
-    q = q1.text_input("Search", placeholder="e.g. ASN-10234, INV-9981 or photo.jpg",
-                      label_visibility="collapsed")
-    type_f = q2.selectbox("Type", ["All types", "IMAGE", "PDF", "EXCEL"])
-    sort_new = q3.selectbox("Sort", ["Newest first", "Oldest first"])
+    ui.stats([
+        {"value": len(att), "label": "Files"},
+        {"value": att["ASN NO"].astype(str).str.strip().nunique(), "label": "Receipts covered", "tone": "info"},
+        {"value": fmt_num(att["SIZE KB"].map(to_num).sum() / 1024), "label": "Stored MB"},
+    ], cols=3)
+    with st.container(border=True, key="attachment_filters"):
+        ui.section("Find a file", "Search by ASN No, Invoice Number or file name.", 2)
+        q1, q2, q3 = st.columns([2, 1, 1])
+        q = q1.text_input("Search", placeholder="e.g. ASN-10234, INV-9981 or photo.jpg",
+                          label_visibility="collapsed")
+        type_f = q2.selectbox("Type", ["All types", "IMAGE", "PDF", "EXCEL"])
+        sort_new = q3.selectbox("Sort", ["Newest first", "Oldest first"])
 
     view = att.copy()
     if q.strip():
@@ -2208,63 +2383,74 @@ elif page == "Email":
                  "No discrepancies are on record, so no email is needed.")
         st.stop()
 
-    c1, c2 = st.columns(2)
-    runs = ["All runs"] + sorted({r for r in disc["RUN ID"] if r}, reverse=True)
-    f_run = c1.selectbox("Reconciliation run", runs)
-    only_open = c2.checkbox("Open items only", value=True)
+    compose_col, preview_col = st.columns([1, 1.7], gap="large")
+    with compose_col, st.container(border=True, key="email_settings"):
+        ui.section("Draft settings", "Choose the findings and recipients for this draft.")
+        c1, c2 = st.columns(2)
+        runs = ["All runs"] + sorted({r for r in disc["RUN ID"] if r}, reverse=True)
+        f_run = c1.selectbox("Reconciliation run", runs)
+        only_open = c2.checkbox("Open items only", value=True)
 
-    v = disc.copy()
-    if f_run != "All runs":
-        v = v[v["RUN ID"] == f_run]
-    if only_open:
-        v = v[v["STATUS"] == schema.D_OPEN]
-        if v.empty:
-            st.info("There are no open discrepancies for this selection. "
-                    "Clear Open items only to review historical findings.")
-    else:
-        st.caption("Historical selection: resolved and manually closed findings may be included. "
-                   "Review their status before using this draft.")
+        v = disc.copy()
+        if f_run != "All runs":
+            v = v[v["RUN ID"] == f_run]
+        if only_open:
+            v = v[v["STATUS"] == schema.D_OPEN]
+            if v.empty:
+                st.info("There are no open discrepancies for this selection. "
+                        "Clear Open items only to review historical findings.")
+        else:
+            st.caption("Historical selection: resolved and manually closed findings may be included. "
+                       "Review their status before using this draft.")
 
-    asn_opts = sorted({a for a in v["ASN NO"] if a})
-    picked = st.multiselect("ASNs", asn_opts, default=asn_opts)
-    v = v[v["ASN NO"].isin(picked)]
-
-    c1, c2 = st.columns(2)
-    to = c1.text_input("To", s.get("EMAIL_TO", ""))
-    cc = c2.text_input("Cc", s.get("EMAIL_CC", ""))
-
-    if st.button("Generate", type="primary", disabled=v.empty):
-        sm = summ[summ["ASN NO"].isin(picked)] if not summ.empty else pd.DataFrame()
-        subject, md = reporting.discrepancy_email(
-            sm, v, company=s.get("COMPANY", "EFL"), site=s.get("SITE", ""),
-            client=s.get("CLIENT_CODE", ""), prepared_by=SS["user"] or "",
-            to=to, cc=cc, run_id="" if f_run == "All runs" else f_run,
-            inventory_note=SS.get("inv_note", ""))
-        SS["email"] = {"subject": subject, "md": md, "asns": picked,
-                       "to": to, "cc": cc}
-
-    E = SS.get("email")
-    if E:
-        st.markdown("##### Subject")
-        st.code(E["subject"], language="text")
-        st.markdown("##### Body")
-        rendered, source = st.tabs(["Email preview", "Copy Markdown"])
-        with rendered:
-            with st.container(border=True):
-                st.markdown(E["md"])
-        with source:
-            st.code(E["md"], language="markdown")
+        asn_opts = sorted({a for a in v["ASN NO"] if a})
+        picked = st.multiselect("ASNs", asn_opts, default=asn_opts)
+        v = v[v["ASN NO"].isin(picked)]
 
         c1, c2 = st.columns(2)
-        c1.download_button("Download as .md", E["md"].encode("utf-8"),
-                           file_name=f"discrepancy_email_{date.today():%Y%m%d}.md",
-                           mime="text/markdown")
-        if c2.button("Save to EMAIL_LOG"):
-            gsheets.append_rows("EMAIL_LOG", [[
-                uuid.uuid4().hex[:10].upper(), now_str(), SS["user"] or "unknown",
-                ", ".join(E["asns"][:20]), E["subject"], E.get("to", ""),
-                E.get("cc", ""), E["md"][:45000]]])
-            st.success("Saved.")
+        to = c1.text_input("To", s.get("EMAIL_TO", ""))
+        cc = c2.text_input("Cc", s.get("EMAIL_CC", ""))
+
+        if st.button("Generate draft", type="primary", icon=":material/draft:", disabled=v.empty):
+            sm = summ[summ["ASN NO"].isin(picked)] if not summ.empty else pd.DataFrame()
+            subject, md = reporting.discrepancy_email(
+                sm, v, company=s.get("COMPANY", "EFL"), site=s.get("SITE", ""),
+                client=s.get("CLIENT_CODE", ""), prepared_by=SS["user"] or "",
+                to=to, cc=cc, run_id="" if f_run == "All runs" else f_run,
+                inventory_note=SS.get("inv_note", ""))
+            SS["email"] = {"subject": subject, "md": md, "asns": picked,
+                           "to": to, "cc": cc}
+
+    with preview_col, st.container(border=True, key="email_preview"):
+        E = SS.get("email")
+        if not E:
+            ui.section("Email preview", "Generate a draft to review the subject and message here.")
+            st.info("No draft selected. Generating a draft does not send email.")
+        if E:
+            ui.section("Email preview", "Review this draft before copying it into your mail client.")
+            st.caption("Draft ASNs: " + ", ".join(str(a) for a in E.get("asns", [])))
+            st.caption(f"To: {E.get('to') or 'Not specified'} · Cc: {E.get('cc') or 'Not specified'}")
+            st.caption("This preview is the last generated draft. Generate again after changing filters or recipients.")
+            st.markdown("##### Subject")
+            st.code(E["subject"], language="text")
+            st.markdown("##### Body")
+            rendered, source = st.tabs(["Email preview", "Copy Markdown"])
+            with rendered:
+                with st.container(border=True):
+                    st.markdown(E["md"])
+            with source:
+                st.code(E["md"], language="markdown")
+
+            c1, c2 = st.columns(2)
+            c1.download_button("Download as .md", E["md"].encode("utf-8"),
+                               file_name=f"discrepancy_email_{date.today():%Y%m%d}.md",
+                               mime="text/markdown")
+            if c2.button("Save to EMAIL_LOG"):
+                gsheets.append_rows("EMAIL_LOG", [[
+                    uuid.uuid4().hex[:10].upper(), now_str(), SS["user"] or "unknown",
+                    ", ".join(E["asns"][:20]), E["subject"], E.get("to", ""),
+                    E.get("cc", ""), E["md"][:45000]]])
+                st.success("Saved.")
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -2292,14 +2478,12 @@ elif page == "AX GRN":
     pend = ax[ax["AX GRN"] != schema.AX_DONE]
     done = ax[ax["AX GRN"] == schema.AX_DONE]
 
+    ui.stats([
+        {"value": len(pend), "label": "Awaiting AX posting", "tone": "info"},
+        {"value": len(done), "label": "AX postings recorded", "tone": "ok"},
+        {"value": int(pend["TOTAL LINES"].map(to_num).sum()), "label": "Lines pending"},
+    ], cols=3)
     queue_col, posting_col = st.columns([1.3, 1], gap="large")
-    with queue_col:
-        a, b, c = st.columns(3)
-        kpi(a, len(pend), "Awaiting AX posting", INFO)
-        kpi(b, len(done), "Fully complete", OK)
-        kpi(c, int(pend["TOTAL LINES"].map(to_num).sum()), "Lines pending")
-
-        ui.section("Posting queue", "Matched receipts and explicitly recorded variance overrides.")
     if pend.empty:
         st.success("Nothing pending.")
     else:
@@ -2321,13 +2505,38 @@ elif page == "AX GRN":
                     "PUSHED AT", "PUSHED BY"]
             if storage.enabled():
                 cols.insert(1, "📎 FILES")
-            compact_queue = view.reindex(columns=["ASN NO", "KORBER GRN NO", "TOTAL LINES"]).rename(
-                columns={"ASN NO": "ASN", "KORBER GRN NO": "Korber reference", "TOTAL LINES": "Lines"}
-            )
-            compact_queue["Posting route"] = view.get(
-                "OVERRIDE", pd.Series("", index=view.index)
-            ).map(lambda value: "Approved variance" if clean(value).upper() == "Y" else "Matched receipt")
-            show(compact_queue)
+            with st.container(border=True, key="ax_queue_panel"):
+                ui.section("Posting queue", "Select a receipt to prepare its completion record.")
+                search_col, route_col = st.columns([1.4, 1])
+                queue_query = search_col.text_input("Search ASN or Korber reference", key="ax_queue_search")
+                route = route_col.selectbox("Posting route", ["All receipts", "Matched receipt", "Approved variance"], key="ax_queue_route")
+                view["Posting route"] = view.get("OVERRIDE", pd.Series("", index=view.index)).map(
+                    lambda value: "Approved variance" if clean(value).upper() == "Y" else "Matched receipt")
+                filtered = view.copy()
+                if queue_query.strip():
+                    q = queue_query.strip()
+                    filtered = filtered.loc[
+                        filtered["ASN NO"].astype(str).str.contains(q, case=False, regex=False)
+                        | filtered["KORBER GRN NO"].astype(str).str.contains(q, case=False, regex=False)]
+                if route != "All receipts":
+                    filtered = filtered.loc[filtered["Posting route"].eq(route)]
+                st.caption(f"{len(filtered)} receipt(s) in view · {len(pend)} awaiting AX posting")
+                if filtered.empty:
+                    st.info("No receipts match these filters.")
+                for idx, receipt in filtered.head(12).iterrows():
+                    with st.container(border=True, key=f"ax_queue_receipt_{idx}"):
+                        identity, action_col = st.columns([1.7, 1])
+                        identity.markdown(
+                            f'<div class="queue-identity"><strong>{ui.esc(receipt["ASN NO"])}</strong>'
+                            f'<span>Korber {ui.esc(receipt["KORBER GRN NO"])} · {ui.esc(receipt["TOTAL LINES"])} lines</span></div>',
+                            unsafe_allow_html=True)
+                        identity.markdown(ui.badge(receipt["Posting route"], "warn" if receipt["Posting route"] == "Approved variance" else "info"), unsafe_allow_html=True)
+                        if action_col.button("Select receipt", key=f"ax_select_{idx}", icon=":material/arrow_forward:", use_container_width=True):
+                            SS["ax_posting_asns"] = [str(receipt["ASN NO"])]
+                            SS["ax_completion_confirm"] = False
+                            st.rerun()
+                if len(filtered) > 12:
+                    st.caption("Showing 12 receipts. Narrow the filters or choose ASNs in the completion form.")
             with st.expander("Queue references, remarks and attachments"):
                 show(pick(view, cols))
 
@@ -2362,7 +2571,26 @@ elif page == "AX GRN":
         with posting_col, st.container(border=True, key="ax_posting_panel"):
             ui.section("Record completed AX posting",
                        "Use the actual reference after posting has been completed in AX.")
-            sel = st.multiselect("ASNs", list(pend["ASN NO"].astype(str)))
+            eligible_asns = list(pend["ASN NO"].astype(str))
+            if "ax_posting_asns" in SS:
+                SS["ax_posting_asns"] = [a for a in SS["ax_posting_asns"] if a in eligible_asns]
+            sel = st.multiselect(
+                "ASNs", eligible_asns, key="ax_posting_asns",
+                on_change=lambda: SS.__setitem__("ax_completion_confirm", False),
+            )
+            if sel:
+                selected_receipts = view.loc[view["ASN NO"].astype(str).isin(sel)]
+                st.caption(f"{len(sel)} receipt(s) selected · "
+                           f"{int(selected_receipts['TOTAL LINES'].map(to_num).sum())} lines")
+                for _, receipt in selected_receipts.iterrows():
+                    st.markdown(f"**{ui.esc(receipt['ASN NO'])}**")
+                    st.caption(f"Korber reference: {receipt['KORBER GRN NO']} · {receipt['KORBER GRN DATE']}")
+                    if clean(receipt.get("OVERRIDE")).upper() == "Y":
+                        st.warning(f"Approved variance: {clean(receipt.get('OVERRIDE REASON'))}")
+                    if clean(receipt.get("HOLD REASON")):
+                        st.caption(f"Hold: {clean(receipt['HOLD REASON'])}")
+            else:
+                st.info("Select a receipt from the queue or choose ASNs above to prepare a completion record.")
             c2, c3 = st.columns(2)
             ax_no = c2.text_input("AX GRN reference *", "", placeholder="Actual AX reference")
             ax_dt = c3.date_input("Posting date", value=date.today())
@@ -2587,7 +2815,9 @@ elif page == "Dashboard":
         (quick_actions[0], "ASN Upload", "Upload ASN"),
         (quick_actions[1], "Inventory", "Upload inventory"),
     ]:
-        if destination in PAGES and col.button(label, use_container_width=True):
+        if destination in PAGES and col.button(label, use_container_width=True,
+                                               type="primary" if destination == "ASN Upload" else "secondary",
+                                               icon=":material/upload:"):
             SS["page"] = destination
             st.rerun()
     st.caption(f"Last comparison: {last}")
@@ -2604,7 +2834,7 @@ elif page == "Dashboard":
     waiting_mask = (~complete_mask) & summ["STATUS"].eq(schema.S_AWAITING_INVENTORY)
     ready_mask = (~complete_mask) & summ["KORBER GRN"].eq(schema.K_DONE)
     attention_mask = ~(complete_mask | waiting_mask | ready_mask)
-    queue_col, detail_col = st.columns([2.5, 1], gap="large")
+    queue_col, detail_col = st.columns([2.1, 1], gap="large")
     with queue_col:
         ui.stats([
             {"value": int(waiting_mask.sum()), "label": "Awaiting inventory",
@@ -2617,45 +2847,72 @@ elif page == "Dashboard":
              "note": "Korber and AX complete", "tone": "ok"},
         ], cols=4)
 
-        ui.section("ASN work queue", "Find a receipt and review its next action.")
-        filters = st.columns([1, 1.4])
-        queue_filter = filters[0].selectbox("Receipt status", [
-            "All", "Awaiting inventory", "Needs attention", "Ready for AX", "Fully complete"
-        ], key="overview_status")
-        query = filters[1].text_input("Search ASN or supplier", key="overview_search").strip()
-        masks = {"All": summ.index.to_series().notna(),
-                 "Awaiting inventory": waiting_mask, "Needs attention": attention_mask,
-                 "Ready for AX": ready_mask, "Fully complete": complete_mask}
-        need = summ.loc[masks[queue_filter]].copy()
-        if query:
-            searchable = need.reindex(columns=["ASN NO", "SUPPLIER DESC", "VENDOR CODE"]).fillna("")
-            need = need.loc[searchable.astype(str).apply(
-                lambda column: column.str.contains(query, case=False, regex=False)
-            ).any(axis=1)]
-        if need.empty:
-            st.info("No ASNs match these filters.")
-        else:
-            compact = pd.DataFrame(index=need.index)
-            compact["ASN"] = need["ASN NO"]
-            compact["Supplier"] = need["VENDOR CODE"]
-            compact["Matched"] = need["MATCHED LINES"].map(
-                lambda value: str(int(to_num(value)))
-            ) + " / " + need["TOTAL LINES"].map(lambda value: str(int(to_num(value))))
-            compact["Receipt status"] = need.apply(
-                lambda row: (
-                    "Fully complete" if row["OVERALL"] == schema.S_COMPLETE else
-                    "Awaiting inventory" if row["STATUS"] == schema.S_AWAITING_INVENTORY else
-                    "Ready for AX" if row["KORBER GRN"] == schema.K_DONE else
-                    "Needs attention"
-                ), axis=1,
-            )
-            st.dataframe(compact, hide_index=True, width="stretch", height=260,
-                         column_config={
-                             "ASN": st.column_config.TextColumn(width="medium"),
-                             "Supplier": st.column_config.TextColumn(width="small"),
-                             "Matched": st.column_config.TextColumn(width="small"),
-                             "Receipt status": st.column_config.TextColumn(width="medium"),
-                         })
+        with st.container(border=True, key="overview_queue"):
+            ui.section("ASN work queue", "Find a receipt and review its next action.")
+            filters = st.columns([1, 1.4])
+            queue_filter = filters[0].selectbox("Receipt status", [
+                "All", "Awaiting inventory", "Needs attention", "Ready for AX", "Fully complete"
+            ], key="overview_status")
+            query = filters[1].text_input("Search ASN or supplier", key="overview_search").strip()
+            masks = {"All": summ.index.to_series().notna(),
+                     "Awaiting inventory": waiting_mask, "Needs attention": attention_mask,
+                     "Ready for AX": ready_mask, "Fully complete": complete_mask}
+            need = summ.loc[masks[queue_filter]].copy()
+            if query:
+                searchable = need.reindex(columns=["ASN NO", "SUPPLIER DESC", "VENDOR CODE"]).fillna("")
+                need = need.loc[searchable.astype(str).apply(
+                    lambda column: column.str.contains(query, case=False, regex=False)
+                ).any(axis=1)]
+            if need.empty:
+                st.info("No ASNs match these filters.")
+            else:
+                compact = pd.DataFrame(index=need.index)
+                compact["ASN"] = need["ASN NO"]
+                compact["Supplier"] = need["VENDOR CODE"]
+                compact["Matched"] = need["MATCHED LINES"].map(
+                    lambda value: str(int(to_num(value)))
+                ) + " / " + need["TOTAL LINES"].map(lambda value: str(int(to_num(value))))
+                compact["Receipt status"] = need.apply(
+                    lambda row: (
+                        "Fully complete" if row["OVERALL"] == schema.S_COMPLETE else
+                        "Awaiting inventory" if row["STATUS"] == schema.S_AWAITING_INVENTORY else
+                        "Ready for AX" if row["KORBER GRN"] == schema.K_DONE else
+                        "Needs attention"
+                    ), axis=1,
+                )
+                page_size = 8
+                page_count = max(1, (len(compact) + page_size - 1) // page_size)
+                queue_page = st.selectbox("Queue page", range(1, page_count + 1),
+                                          key="overview_queue_page") if page_count > 1 else 1
+                st.caption(f"{len(compact)} receipts · select an ASN to view its timeline")
+                for idx, receipt in compact.iloc[(queue_page - 1) * page_size:queue_page * page_size].iterrows():
+                    status = receipt["Receipt status"]
+                    tone = {"Fully complete": "ok", "Ready for AX": "info",
+                            "Needs attention": "warn"}.get(status, "muted")
+                    with st.container(key=f"overview_receipt_{idx}"):
+                        identity, progress, action_col = st.columns([1.5, 1, 1.1], gap="small")
+                        identity.markdown(
+                            f'<div class="queue-identity"><strong>{ui.esc(receipt["ASN"])}</strong>'
+                            f'<span>{ui.esc(receipt["Supplier"] or "Supplier not recorded")}</span></div>',
+                            unsafe_allow_html=True)
+                        progress.markdown(
+                            ui.badge(status, tone) + f'<div class="queue-match">{ui.esc(receipt["Matched"])} lines matched</div>',
+                            unsafe_allow_html=True)
+                        if action_col.button("View timeline", key=f"queue_view_{idx}",
+                                             icon=":material/arrow_forward:", use_container_width=True):
+                            SS["overview_asn"] = str(receipt["ASN"])
+                            st.rerun()
+                        destination, action = {
+                            "Fully complete": ("ASN Register", "View receipt"),
+                            "Ready for AX": ("AX GRN", "Open AX queue"),
+                            "Awaiting inventory": ("Inventory", "Upload inventory"),
+                            "Needs attention": ("Discrepancies", "Review issues"),
+                        }[status]
+                        if destination in PAGES and action_col.button(
+                            action, key=f"queue_action_{idx}", use_container_width=True,
+                        ):
+                            SS["page"] = destination
+                            st.rerun()
     with detail_col:
         if not need.empty:
             selected_asn = st.selectbox("View ASN details", need["ASN NO"].astype(str).tolist(),
@@ -2720,27 +2977,40 @@ elif page == "Data Manager":
     hero("Data Manager", "Edit any sheet directly (admin only)", "▦")
 
     if SS["role"] != "admin":
-        st.warning("Admin only. Sign in from the sidebar.")
+        with st.container(border=True):
+            ui.section("Administrator access required", "Use Admin Access in the sidebar to open these tools.")
+            st.info("Your receiving workspace remains available from the main navigation.")
         st.stop()
 
-    key = st.selectbox("Sheet", list(schema.SHEETS))
-    df = gsheets.get_df(key)
-    st.caption(f"{len(df)} rows · {len(schema.SHEETS[key]['headers'])} columns")
+    with st.container(border=True, key="data_manager_source"):
+        ui.section("Select a data source", "Inspect stored records before enabling direct editing.")
+        key = st.selectbox("Sheet", list(schema.SHEETS), key="data_manager_sheet")
+        df = gsheets.get_df(key)
+        ui.stats([
+            {"value": len(df), "label": "Stored rows"},
+            {"value": len(schema.SHEETS[key]["headers"]), "label": "Columns", "tone": "info"},
+        ], cols=2)
+        st.download_button(f"Download {key}",
+                           reporting.build_excel({key[:31]: df}),
+                           file_name=f"{key}_{date.today():%Y%m%d}.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           icon=":material/download:")
 
-    ed = st.data_editor(df, num_rows="dynamic", width="stretch",
-                        height=520, key=f"ed_{key}")
+    with st.container(border=True, key="data_manager_editor"):
+        ui.section("Records", "Preview the selected sheet or enable direct editing.")
+        editing = st.checkbox("Enable direct editing", key=f"enable_edit_{key}")
+        if editing:
+            st.caption("Saving replaces the entire selected sheet with the editor contents. Download a copy above before making changes.")
+            ed = st.data_editor(df, num_rows="dynamic", width="stretch",
+                               height=520, key=f"ed_{key}")
+            if st.button("Save sheet changes", type="primary", key="data_manager_save"):
+                gsheets.overwrite(key, ed)
+                st.success("Saved.")
+                st.rerun()
+        else:
+            show(df, height=420, empty_msg="This sheet has no stored rows.")
+            st.caption("Preview mode · editing is disabled.")
 
-    c1, c2 = st.columns([1, 3])
-    if c1.button("Save", type="primary"):
-        gsheets.overwrite(key, ed)
-        st.success("Saved.")
-        st.rerun()
-    c2.caption("Saving replaces the whole sheet with what is shown here.")
-
-    st.download_button(f"Download {key}",
-                       reporting.build_excel({key[:31]: df}),
-                       file_name=f"{key}_{date.today():%Y%m%d}.xlsx",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -2750,7 +3020,9 @@ elif page == "Maintenance":
     hero("Maintenance", "Delete an ASN · clear a sheet · reset the database", "⚑")
 
     if SS["role"] != "admin":
-        st.warning("Admin only. Sign in from the sidebar.")
+        with st.container(border=True):
+            ui.section("Administrator access required", "Use Admin Access in the sidebar to open these tools.")
+            st.info("Your receiving workspace remains available from the main navigation.")
         st.stop()
 
     ASN_SHEETS = {"ASN_SUMMARY": "ASN NO", "ASN_DETAIL": "ASN NO",
@@ -2759,7 +3031,8 @@ elif page == "Maintenance":
 
     t1, t2, t3 = st.tabs(["Delete an ASN", "Clear a sheet", "Reset the database"])
 
-    with t1:
+    with t1, st.container(border=True, key="maintenance_t1"):
+        ui.section("Remove selected receipts", "Choose ASNs, review affected rows and download a backup before confirming.")
         st.caption("Removes the summary, line details, discrepancies, AX GRN entry "
                    "for the selected ASNs. This cannot be undone.")
 
@@ -2820,7 +3093,8 @@ elif page == "Maintenance":
                                ", ".join(f"{k}: {v}" for k, v in res.items()))
                     st.rerun()
 
-    with t2:
+    with t2, st.container(border=True, key="maintenance_t2"):
+        ui.section("Clear one sheet", "Review the selected sheet and its backup before clearing data rows.")
         st.caption("Removes every data row and keeps the header. The sheet itself "
                    "stays in place.")
         show(gsheets.sheet_status())
@@ -2840,7 +3114,8 @@ elif page == "Maintenance":
             st.success(f"{k} — {n} rows cleared.")
             st.rerun()
 
-    with t3:
+    with t3, st.container(border=True, key="maintenance_t3"):
+        ui.section("Database reset", "Review the scope and backup before confirming the reset.")
         st.error("This removes every record in the selected sheets and cannot be "
                  "undone. Take a backup first.")
 
