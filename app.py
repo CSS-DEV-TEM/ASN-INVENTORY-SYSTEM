@@ -40,6 +40,21 @@ st.set_page_config(page_title="ASN / GRN Control System",
 ui.inject_css()
 ui.footer()
 ui.inject_enterprise_theme()
+st.markdown("""
+<style>
+@media (min-width: 901px) {
+    html { font-size: 13px !important; }
+    [data-testid="stMain"] p,
+    [data-testid="stMain"] label,
+    [data-testid="stSidebar"] button p { font-size: 13px !important; }
+    [data-testid="stMain"] input,
+    [data-testid="stMain"] textarea { font-size: 13px !important; }
+    [data-testid="stSidebar"] { width:242px !important; min-width:242px !important; }
+    [data-testid="stSidebar"][data-collapsed="true"] { width:0 !important; min-width:0 !important; }
+}
+@media (max-width: 900px) { html { font-size: 16px !important; } }
+</style>
+""", unsafe_allow_html=True)
 
 
 def attach_file_type(filename: str) -> str:
@@ -211,9 +226,82 @@ def central_password() -> str:
 if SS["access_level"] is None:
     st.markdown("""
     <style>
-    [data-testid="stMainBlockContainer"] { padding-top: 2rem !important; }
+    [data-testid="stAppViewContainer"] { isolation: isolate; }
+    [data-testid="stAppViewContainer"]::before,
+    [data-testid="stAppViewContainer"]::after {
+        content: "";
+        position: fixed;
+        width: min(70vw, 920px);
+        height: min(70vw, 920px);
+        pointer-events: none;
+        z-index: 0;
+        border-radius: 50%;
+        filter: blur(65px);
+        opacity: .85;
+        background: radial-gradient(ellipse, rgba(16,210,183,.42), rgba(10,129,154,.18) 45%, transparent 70%);
+        animation: login-aurora-drift 14s ease-in-out infinite alternate;
+    }
+    [data-testid="stAppViewContainer"]::before { top: -28%; left: -15%; }
+    [data-testid="stAppViewContainer"]::after {
+        bottom: -40%; right: -15%;
+        background: radial-gradient(ellipse, rgba(55,130,238,.38), rgba(23,160,175,.18) 45%, transparent 70%);
+        animation-duration: 18s;
+        animation-delay: -7s;
+        animation-direction: alternate-reverse;
+    }
+    @keyframes login-aurora-drift {
+        from { transform: translate3d(0,0,0) scale(1); }
+        to { transform: translate3d(22vw,18vh,0) scale(1.25); }
+    }
+    [data-testid="stMain"] { position: relative; z-index: 1; }
+    .login-network {
+        position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;
+        background-image:linear-gradient(rgba(84,188,202,.045) 1px,transparent 1px),
+                         linear-gradient(90deg,rgba(84,188,202,.045) 1px,transparent 1px);
+        background-size:64px 64px;
+    }
+    [data-testid="stElementContainer"]:has(.login-network) {
+        position:absolute; height:0; min-height:0; margin:0;
+    }
+    .login-network svg { width:100%; height:100%; }
+    .login-route { fill:none; stroke:#57b9c5; stroke-width:1; opacity:.25; }
+    .login-shipment {
+        fill:none; stroke:#50f0d1; stroke-width:2.5;
+        stroke-linecap:round; stroke-dasharray:7 290;
+        filter:drop-shadow(0 0 5px #36e7c5);
+        animation:shipment-flow 16s linear infinite;
+    }
+    .login-shipment.blue { stroke:#70baff; animation-duration:22s; animation-delay:-9s; }
+    .login-hub { fill:#092936; stroke:#68c8cd; stroke-width:1.3; }
+    .login-hub-icon { fill:none; stroke:#b1e3e6; stroke-width:1.2; }
+    .login-hub-ring { fill:none; stroke:#2ae0ba; transform-box:fill-box; transform-origin:center;
+        animation:hub-signal 5s ease-out infinite; }
+    @keyframes shipment-flow { to { stroke-dashoffset:-1188; } }
+    @keyframes hub-signal { 0% { transform:scale(1); opacity:.55; } 100% { transform:scale(1.8); opacity:0; } }
+    .st-key-login_shell { position:relative; z-index:1; }
+    @media (prefers-reduced-motion: reduce) {
+        .login-shipment, .login-hub-ring { animation:none; }
+    }
+    @media (max-width:600px) { .login-network { opacity:.4; } }
+    @media (prefers-reduced-motion: reduce) {
+    [data-testid="stAppViewContainer"]::before,
+    [data-testid="stAppViewContainer"]::after { animation: none; }
+    }
+    @media (max-width: 600px) {
+        [data-testid="stAppViewContainer"]::before,
+        [data-testid="stAppViewContainer"]::after { filter: blur(35px); opacity: .35; }
+    }
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 1.5rem !important;
+        padding-bottom: 4rem !important;
+    }
+    [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {
+        min-height: calc(100dvh - 5.5rem);
+        display: flex;
+        justify-content: center;
+    }
     .st-key-login_shell {
-        width: 100%; max-width: 500px; margin: clamp(.5rem, 4vh, 2.5rem) auto 1rem;
+        width: 100%; max-width: 500px; margin: 0 auto;
         padding: 2rem 2.2rem; border-radius: 22px;
         background: linear-gradient(145deg, rgba(76,142,163,.23), rgba(9,30,43,.65) 60%);
         border: 1px solid rgba(145,220,234,.46) !important;
@@ -257,6 +345,23 @@ if SS["access_level"] is None:
     }
     </style>
     """, unsafe_allow_html=True)
+    st.markdown('''<div class="login-network" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs><path id="route-west" d="M110 210 H270 Q320 210 320 260 V590 Q320 640 370 640 H600"/>
+      <path id="route-east" d="M1330 680 H1190 Q1140 680 1140 630 V270 Q1140 220 1090 220 H860"/>
+      <path id="route-north" d="M180 720 V790 H1250 V140 H1080"/></defs>
+      <g class="login-route"><use href="#route-west"/><use href="#route-east"/><use href="#route-north"/></g>
+      <use class="login-shipment" href="#route-west"/><use class="login-shipment blue" href="#route-east"/>
+      <use class="login-shipment blue" href="#route-north"/>
+      <g transform="translate(110 210)"><circle class="login-hub-ring" r="25"/><circle class="login-hub" r="25"/>
+      <path class="login-hub-icon" d="M-13 0 L0-10 13 0 V12 H-13 Z M-6 12 V2 H6 V12 M-13 0 H13"/></g>
+      <g transform="translate(1330 680)"><circle class="login-hub-ring" r="25"/><circle class="login-hub" r="25"/>
+      <path class="login-hub-icon" d="M-13-7 H5 V7 H-13 Z M5-2 H11 L15 3 V7 H5 M-7 7 A3 3 0 1 0-1 7 M7 7 A3 3 0 1 0 13 7"/></g>
+      <g transform="translate(180 720)"><circle class="login-hub" r="20"/>
+      <path class="login-hub-icon" d="M-9-5 L0-10 9-5 V6 L0 11-9 6 Z M-9-5 L0 0 9-5 M0 0 V11"/></g>
+      <g transform="translate(1080 140)"><circle class="login-hub" r="20"/>
+      <path class="login-hub-icon" d="M-10 9 V-6 H10 V9 Z M-6-6 V-11 H6 V-6 M-5 9 V1 H5 V9"/></g>
+    </svg></div>''', unsafe_allow_html=True)
     with st.container(border=True, key="login_shell"):
         st.markdown(f'<div class="login-brand-row"><img class="login-company-logo" src="{assets.company_logo_data_uri()}" alt="EFL company logo">'
                     '<div><div class="login-brand-name">Receiving Control</div>'
@@ -541,14 +646,44 @@ with st.sidebar.container(key="sidebar_workspace"), st.expander("Workspace contr
 pc6 = st.sidebar.container(key="sidebar_logout")
 
 with pc1:
-    with st.popover("Operator", icon=":material/person_outline:", use_container_width=True):
-        names = [n for n in _users["USER NAME"].astype(str) if n.strip()] \
-            if not _users.empty else []
-        who = st.selectbox("Select operator", ["Select"] + names + ["Add a name"],
-                           index=0, key="operator")
-        if who == "Add a name":
-            who = st.text_input("New name", value=SS.get("user", ""))
-        SS["user"] = "" if who == "Select" else who
+    operator_label = SS.get("user") or "Choose operator"
+    with st.popover(operator_label, icon=":material/person_outline:", use_container_width=True):
+        st.markdown("**Who is recording this work?**")
+        st.caption("Your selected name is recorded against uploads and receiving actions. This does not change login permissions.")
+        names = sorted({clean(n) for n in _users.get("USER NAME", pd.Series(dtype=str)) if clean(n)}, key=str.casefold)
+        current = SS.get("user", "")
+        if current and current not in names:
+            names.append(current)
+        with st.form("choose_operator_form", border=False):
+            who = st.selectbox("Choose an existing operator", ["Select a name"] + names,
+                               index=names.index(current) + 1 if current in names else 0)
+            if st.form_submit_button("Use this operator", use_container_width=True):
+                if who == "Select a name":
+                    st.error("Choose a name first.")
+                else:
+                    SS["user"] = who
+                    st.rerun()
+        if CAN_MANAGE_RECEIVING:
+            with st.expander("Add new operator"):
+                st.caption("Save a name to the shared operator list and select it for this session.")
+                with st.form("add_operator_form", border=False):
+                    new_name = st.text_input("Operator full name", placeholder="Enter the person's name", max_chars=100)
+                    if st.form_submit_button("Save & select", type="primary", use_container_width=True):
+                        require_receiving_access()
+                        name = new_name.strip()
+                        if not name:
+                            st.error("Enter an operator name.")
+                        else:
+                            existing_names = gsheets.get_df("USER-M")["USER NAME"].map(clean)
+                            existing = next((n for n in existing_names if n.casefold() == name.casefold()), None)
+                            if existing:
+                                SS["user"] = existing
+                            else:
+                                gsheets.append_rows("USER-M", [[f"OP-{uuid.uuid4().hex[:12]}", name, "user", "", "", "Y"]])
+                                SS["user"] = name
+                            st.rerun()
+        else:
+            st.caption("To add an operator, sign in to Central System.")
 
 with pc2:
     with st.popover("Admin Access", icon=":material/lock_outline:", use_container_width=True):

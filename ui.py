@@ -324,7 +324,7 @@ def footer():
 <div class="appfoot">
   <img src="{assets.LOGO_DATA_URI}" alt="3PL | efl"/>
   <span class="sep">•</span>
-  <span class="by">Developed by <b>Ishanka_M</b></span>
+  <span class="by">Developed by <b>Kaveesha(KP)</b></span>
 </div>
 """, unsafe_allow_html=True)
 
@@ -977,6 +977,31 @@ def render_enterprise_sidebar(groups, session):
     .efl-sidebar-brand span {
         color: #a8b8ca;
         font-size: 16px;
+    }
+
+    /* Compact desktop density at normal browser zoom. Keep mobile text larger. */
+    @media (min-width: 901px) {
+        html { font-size: 13px !important; }
+        section[data-testid="stSidebar"] {
+            width: 242px !important;
+            min-width: 242px !important;
+        }
+        section[data-testid="stSidebar"] .stButton > button {
+            min-height: 42px;
+        }
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary {
+            min-height: 40px;
+        }
+        .efl-sidebar-brand img { width: 48px; height: 48px; }
+        .efl-sidebar-brand .brand-title { font-size: 14px; }
+        .efl-sidebar-brand .brand-caption { font-size: 10px; }
+        [data-testid="stMain"] .stButton > button,
+        [data-testid="stMain"] .stDownloadButton > button {
+            min-height: 40px;
+        }
+    }
+    @media (max-width: 900px) {
+        html { font-size: 16px !important; }
     }
     </style>
     """, unsafe_allow_html=True)
