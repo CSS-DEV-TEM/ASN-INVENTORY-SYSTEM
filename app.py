@@ -347,6 +347,14 @@ if SS["access_level"] == "dashboard":
     GROUPS = [(label, [p for p in pages if p in RESTRICTED_PAGES])
               for label, pages in GROUPS]
     GROUPS = [(label, pages) for label, pages in GROUPS if pages]
+CAN_MANAGE_RECEIVING = SS.get("access_level") == "central"
+
+def require_receiving_access():
+    """Re-check access at the point of mutation, independently of navigation."""
+    if SS.get("access_level") != "central":
+        st.error("Dashboard access is read-only. Sign in to Central System to make changes.")
+        st.stop()
+
 PAGES = [p for _, group in GROUPS for p in group]
 SS.setdefault("page", "Dashboard")
 if SS["page"] not in PAGES:
@@ -1842,13 +1850,15 @@ elif page == "Pending List":
             if not v.empty:
                 c1, c2 = st.columns(2)
                 with c1:
-                    with st.expander("Clear a hold"):
-                        ids = st.multiselect("Pending id", list(v["PENDING ID"]))
-                        cnote = st.text_input("Closing note", key="clear_note")
-                        if st.button("Clear", disabled=not ids):
-                            pipeline.clear_pending(ids, SS["user"] or "unknown", cnote)
-                            st.success(f"{len(ids)} cleared.")
-                            st.rerun()
+                    if CAN_MANAGE_RECEIVING:
+                        with st.expander("Clear a hold"):
+                            ids = st.multiselect("Pending id", list(v["PENDING ID"]))
+                            cnote = st.text_input("Closing note", key="clear_note")
+                            if st.button("Clear", disabled=not ids):
+                                require_receiving_access()
+                                pipeline.clear_pending(ids, SS["user"] or "unknown", cnote)
+                                st.success(f"{len(ids)} cleared.")
+                                st.rerun()
                 with c2:
                     st.download_button(
                         "Download the pending list",
@@ -1859,65 +1869,67 @@ elif page == "Pending List":
 
             with st.expander("Complete hold history and audit fields"):
                 show(pend)
-    with followup_panel:
-        with st.container(border=True, key="pending_followup"):
-            st.markdown("### Hold details & follow-up")
-            st.caption("Reconciliation maintains automatic holds. Remarks record follow-up; "
-                       "they do not change receipt completion.")
-            c1, c2 = st.columns(2)
-            if SS.get("pending_followup_asn") not in (asn_opts or ["—"]):
-                SS["pending_followup_asn"] = (asn_opts or ["—"])[0]
-            r_asn = c1.selectbox("ASN", asn_opts or ["—"], key="pending_followup_asn")
-            receipt = summ.loc[summ["ASN NO"].astype(str).eq(r_asn)]
-            default_ax = not receipt.empty and receipt.iloc[0]["KORBER GRN"] == schema.K_DONE
-            stage_key = f"hold_stage_{r_asn}"
-            if stage_key not in SS:
-                SS[stage_key] = schema.STAGE_AX if default_ax else schema.STAGE_KORBER
-            r_stage = c2.selectbox("Stage", [schema.STAGE_KORBER, schema.STAGE_AX], key=stage_key)
-            existing = openp.loc[openp["ASN NO"].astype(str).eq(r_asn)
-                                 & openp["STAGE"].eq(r_stage)]
-            saved = existing.iloc[-1] if not existing.empty else {}
-            if not existing.empty:
-                st.markdown(ui.badge("Existing open hold", "warn"), unsafe_allow_html=True)
-                st.caption(f"Raised {saved.get('RAISED AT', '')} · {saved.get('RAISED BY', '')}")
-            elif r_asn != "—":
-                st.caption("No open hold at this stage. Saving creates a new hold.")
-            field_key = f"hold_{r_asn}_{r_stage}"
-            c1, c2 = st.columns(2)
-            reasons = schema.PENDING_REASONS.get(r_stage, ["Other"])
-            default_reason = clean(saved.get("REASON"))
-            if default_reason and default_reason not in reasons:
-                reasons = [default_reason, *reasons]
-            r_reason = c1.selectbox("Reason", reasons,
-                                    index=reasons.index(default_reason) if default_reason in reasons else 0,
-                                    key=f"{field_key}_reason")
-            default_priority = clean(saved.get("PRIORITY"))
-            r_prio = c2.selectbox("Priority", schema.PRIORITIES,
-                                  index=schema.PRIORITIES.index(default_priority)
-                                  if default_priority in schema.PRIORITIES else 0,
-                                  key=f"{field_key}_priority")
-            r_remark = st.text_area("Remark", value=clean(saved.get("REMARK")),
-                                    key=f"{field_key}_remark", height=80,
-                                    placeholder="What is holding it up and what "
-                                                "happens next")
-            c1, c2 = st.columns(2)
-            r_follow = c1.text_input("Follow up with", value=clean(saved.get("FOLLOW UP")),
-                                     key=f"{field_key}_follow", placeholder="Person or team")
-            r_note = c2.text_input("Note", value=clean(saved.get("NOTE")), key=f"{field_key}_note")
-            if st.button("Save the hold", type="primary", key="save_pending_followup"):
-                if r_asn == "—":
-                    st.error("Pick an ASN first.")
-                else:
-                    pipeline.raise_pending(
-                        r_asn, r_stage, r_reason, r_remark, r_prio,
-                        SS["user"] or "unknown", r_follow, r_note)
-                    st.success(f"{r_asn} recorded as pending at {r_stage}.")
-                    st.rerun()
+    if CAN_MANAGE_RECEIVING:
+        with followup_panel:
+            with st.container(border=True, key="pending_followup"):
+                st.markdown("### Hold details & follow-up")
+                st.caption("Reconciliation maintains automatic holds. Remarks record follow-up; "
+                           "they do not change receipt completion.")
+                c1, c2 = st.columns(2)
+                if SS.get("pending_followup_asn") not in (asn_opts or ["—"]):
+                    SS["pending_followup_asn"] = (asn_opts or ["—"])[0]
+                r_asn = c1.selectbox("ASN", asn_opts or ["—"], key="pending_followup_asn")
+                receipt = summ.loc[summ["ASN NO"].astype(str).eq(r_asn)]
+                default_ax = not receipt.empty and receipt.iloc[0]["KORBER GRN"] == schema.K_DONE
+                stage_key = f"hold_stage_{r_asn}"
+                if stage_key not in SS:
+                    SS[stage_key] = schema.STAGE_AX if default_ax else schema.STAGE_KORBER
+                r_stage = c2.selectbox("Stage", [schema.STAGE_KORBER, schema.STAGE_AX], key=stage_key)
+                existing = openp.loc[openp["ASN NO"].astype(str).eq(r_asn)
+                                     & openp["STAGE"].eq(r_stage)]
+                saved = existing.iloc[-1] if not existing.empty else {}
+                if not existing.empty:
+                    st.markdown(ui.badge("Existing open hold", "warn"), unsafe_allow_html=True)
+                    st.caption(f"Raised {saved.get('RAISED AT', '')} · {saved.get('RAISED BY', '')}")
+                elif r_asn != "—":
+                    st.caption("No open hold at this stage. Saving creates a new hold.")
+                field_key = f"hold_{r_asn}_{r_stage}"
+                c1, c2 = st.columns(2)
+                reasons = schema.PENDING_REASONS.get(r_stage, ["Other"])
+                default_reason = clean(saved.get("REASON"))
+                if default_reason and default_reason not in reasons:
+                    reasons = [default_reason, *reasons]
+                r_reason = c1.selectbox("Reason", reasons,
+                                        index=reasons.index(default_reason) if default_reason in reasons else 0,
+                                        key=f"{field_key}_reason")
+                default_priority = clean(saved.get("PRIORITY"))
+                r_prio = c2.selectbox("Priority", schema.PRIORITIES,
+                                      index=schema.PRIORITIES.index(default_priority)
+                                      if default_priority in schema.PRIORITIES else 0,
+                                      key=f"{field_key}_priority")
+                r_remark = st.text_area("Remark", value=clean(saved.get("REMARK")),
+                                        key=f"{field_key}_remark", height=80,
+                                        placeholder="What is holding it up and what "
+                                                    "happens next")
+                c1, c2 = st.columns(2)
+                r_follow = c1.text_input("Follow up with", value=clean(saved.get("FOLLOW UP")),
+                                         key=f"{field_key}_follow", placeholder="Person or team")
+                r_note = c2.text_input("Note", value=clean(saved.get("NOTE")), key=f"{field_key}_note")
+                if st.button("Save the hold", type="primary", key="save_pending_followup"):
+                    if r_asn == "—":
+                        st.error("Pick an ASN first.")
+                    else:
+                        require_receiving_access()
+                        pipeline.raise_pending(
+                            r_asn, r_stage, r_reason, r_remark, r_prio,
+                            SS["user"] or "unknown", r_follow, r_note)
+                        st.success(f"{r_asn} recorded as pending at {r_stage}.")
+                        st.rerun()
 
     # ── issue resolved? re-check and move it into the AX GRN queue ──
     korber_open = openp[openp["STAGE"] == schema.STAGE_KORBER] \
         if not openp.empty else openp
-    if not korber_open.empty:
+    if CAN_MANAGE_RECEIVING and not korber_open.empty:
         with st.expander(
             f"🔁 Re-check and move to AX GRN ({len(korber_open)} held at "
             "Körber GRN)", expanded=False):
@@ -1931,6 +1943,7 @@ elif page == "Pending List":
                 key="recheck_asns")
             if st.button("Re-check selected ASN(s)", type="primary",
                         disabled=not recheck_asns, key="recheck_btn"):
+                require_receiving_access()
                 with st.spinner("Reconciling..."):
                     moved, still_held = recheck_and_promote(
                         recheck_asns, SS["user"] or "unknown")
@@ -1953,7 +1966,7 @@ elif page == "Pending List":
                    "Pending, discrepancies and completed ASNs in one workbook.")
         st.caption(f"Prepared by: {SS['user'] or 'Select an operator'}")
         st.caption("Includes Overview, Pending, Pending register, Discrepancies, "
-                   "Completed, All ASN and Line details.")
+                   "Discrepancy history, Completed, All ASN and Line details.")
         st.download_button(
             "Download the finalize report", finalize_bytes(),
             file_name=f"Finalize_Summary_{date.today():%Y%m%d}.xlsx",
@@ -2115,21 +2128,23 @@ elif page == "Discrepancies":
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         type="primary")
 
-    st.caption("Discrepancies close themselves when a later inventory upload makes "
-               "the line tally. Close one here only when it is settled another way.")
-    with st.expander("Manual closure — reason required"):
-        ids = st.multiselect("Discrepancy id", list(v["DISC ID"]))
-        note = st.text_input("Closure reason")
-        if st.button("Record manual closure", disabled=not (ids and note.strip())):
-            full = gsheets.get_df("DISCREPANCY")
-            m = full["DISC ID"].isin(ids)
-            full.loc[m, "STATUS"] = schema.D_CLOSED
-            full.loc[m, "ACTION BY"] = SS["user"] or "unknown"
-            full.loc[m, "CLOSED AT"] = now_str()
-            full.loc[m, "NOTE"] = note
-            gsheets.overwrite("DISCREPANCY", full)
-            st.success(f"{len(ids)} closed.")
-            st.rerun()
+    if CAN_MANAGE_RECEIVING:
+        st.caption("Discrepancies close themselves when a later inventory upload makes "
+                   "the line tally. Close one here only when it is settled another way.")
+        with st.expander("Manual closure — reason required"):
+            ids = st.multiselect("Discrepancy id", list(v["DISC ID"]))
+            note = st.text_input("Closure reason")
+            if st.button("Record manual closure", disabled=not (ids and note.strip())):
+                require_receiving_access()
+                full = gsheets.get_df("DISCREPANCY")
+                m = full["DISC ID"].isin(ids)
+                full.loc[m, "STATUS"] = schema.D_CLOSED
+                full.loc[m, "ACTION BY"] = SS["user"] or "unknown"
+                full.loc[m, "CLOSED AT"] = now_str()
+                full.loc[m, "NOTE"] = note
+                gsheets.overwrite("DISCREPANCY", full)
+                st.success(f"{len(ids)} closed.")
+                st.rerun()
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -2441,7 +2456,7 @@ elif page == "AX GRN":
     ui.stats([
         {"value": len(pend), "label": "Awaiting AX posting", "tone": "info"},
         {"value": len(done), "label": "AX postings recorded", "tone": "ok"},
-        {"value": int(pend["TOTAL LINES"].map(to_num).sum()), "label": "Lines pending"},
+        {"value": int(pd.to_numeric(pend["TOTAL LINES"], errors="coerce").fillna(0).sum()), "label": "Lines pending"},
     ], cols=3)
     queue_col, posting_col = st.columns([1.3, 1], gap="large")
     if pend.empty:

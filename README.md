@@ -40,6 +40,10 @@ Populate `[app]` and `[gcp_service_account]` in the local secrets file.
 Set `[auth].central_password` for Central System access. Alternatively, set the
 `GRN_CENTRAL_PASSWORD` environment variable, which takes precedence. There is no
 hardcoded Central System password. Dashboard access remains a separate mode.
+Dashboard mode is read-only: it permits viewing and exports, but cannot save or
+clear holds, manually close discrepancies, or run reconciliation. Use Central
+System for receiving operations. Dashboard mode has no password prompt, so host
+the application behind your organization's access controls when required.
 
 On first use, review **Administration → Settings**: create/update sheet headers,
 check matching rules, configure automation, and replace the seeded admin PIN.
@@ -78,6 +82,10 @@ the source and receipt selection belonging to the last result.
 
 Exports include receipt summaries, line details, pending holds, discrepancies
 and completed receipts. Quantities retain their units of measure.
+The finalize report's **Discrepancies** sheet contains open findings only.
+**Discrepancy history** includes all statuses and preserves original quantities,
+action details and resolution/closure timestamps. **Line details** contains the
+current saved comparison; resolved history retains the original variance.
 
 ## Project structure
 
@@ -103,7 +111,7 @@ and completed receipts. Quantities retain their units of measure.
 git diff --check
 ```
 
-The comparison regression tests use in-memory records and mocked storage. They
+The comparison and reporting regression tests use in-memory records and mocked storage. They
 do not need credentials or modify a spreadsheet. GitHub Actions runs the same
 Python checks. Actual Google Sheets/R2 integrations need configured test services.
 

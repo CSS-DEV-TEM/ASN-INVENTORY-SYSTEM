@@ -249,6 +249,7 @@ def finalize_report(summary: pd.DataFrame, detail: pd.DataFrame,
         Pending       ASNs not yet complete, with the hold reason and remark
         Pending log   the register itself, every open hold
         Discrepancies open discrepancy lines
+        Discrepancy history all findings, including resolved and manually closed
         Completed     ASNs that are fully complete
         All ASN       the full summary
         Line details  every ASN line with its match result
@@ -355,6 +356,24 @@ def finalize_report(summary: pd.DataFrame, detail: pd.DataFrame,
     else:
         disc_view = pd.DataFrame({"Info": ["No open discrepancies"]})
 
+    # Keep detection-time values intact; latest quantities belong to Line details.
+    if not disc.empty:
+        history_cols = [c for c in [
+            "DISC ID", "ASN NO", "ASN LINE", "HU ID", "ITEM NUMBER", "LOT NUMBER",
+            "ASN QTY", "INV QTY", "QTY DIFF", "DISCREPANCY TYPE", "SEVERITY",
+            "STATUS", "DETAIL", "GENERATED AT", "ACTION BY", "CLOSED AT", "NOTE", "RUN ID",
+        ] if c in disc.columns]
+        history_view = disc[history_cols].copy().rename(columns={
+            "ASN QTY": "ORIGINAL ASN QTY", "INV QTY": "ORIGINAL INV QTY",
+            "QTY DIFF": "ORIGINAL QTY DIFF", "CLOSED AT": "RESOLVED / CLOSED AT",
+        })
+    else:
+        history_view = pd.DataFrame({"Info": ["No discrepancy history"]})
+
+    overview = pd.concat([overview, pd.DataFrame([
+        ("Discrepancy history", "All statuses; original quantities at detection. See Line details for current comparison."),
+    ], columns=["Measure", "Value"])], ignore_index=True)
+
     pending_view = pending if not pending.empty else \
         pd.DataFrame({"Info": ["Pending register is empty"]})
 
@@ -372,6 +391,7 @@ def finalize_report(summary: pd.DataFrame, detail: pd.DataFrame,
         "Pending": pend_view,
         "Pending register": pending_view,
         "Discrepancies": disc_view,
+        "Discrepancy history": history_view,
         "Completed": done_view,
         "All ASN": summary if not summary.empty else pd.DataFrame({"Info": ["-"]}),
         "Line details": detail_view,
