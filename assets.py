@@ -2,8 +2,19 @@
 assets.py
 =========
 Static assets embedded as data URIs so they work with no external
-hosting — the 3PL | efl brand logo shown in the global footer.
+hosting — the footer branding and supplied company logo.
 """
+
+import base64
+from functools import lru_cache
+from pathlib import Path
+
+
+@lru_cache(maxsize=1)
+def company_logo_data_uri() -> str:
+    """Use the supplied company artwork unchanged, independent of the cwd."""
+    logo = Path(__file__).resolve().parent / "assets" / "company-logo.svg"
+    return "data:image/svg+xml;base64," + base64.b64encode(logo.read_bytes()).decode("ascii")
 
 LOGO_W = 151
 LOGO_H = 56

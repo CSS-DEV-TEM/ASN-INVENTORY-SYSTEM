@@ -21,6 +21,7 @@ from datetime import date, datetime
 import pandas as pd
 import streamlit as st
 
+import assets
 import gsheets
 import matching
 import parsing
@@ -212,17 +213,20 @@ if SS["access_level"] is None:
     <style>
     [data-testid="stMainBlockContainer"] { padding-top: 2rem !important; }
     .st-key-login_shell {
-        width: 100%; max-width: 480px; margin: clamp(1rem, 7vh, 4rem) auto 1rem;
-        padding: 2rem; border-radius: 22px;
+        width: 100%; max-width: 500px; margin: clamp(.5rem, 4vh, 2.5rem) auto 1rem;
+        padding: 2rem 2.2rem; border-radius: 22px;
         background: linear-gradient(145deg, rgba(76,142,163,.23), rgba(9,30,43,.65) 60%);
         border: 1px solid rgba(145,220,234,.46) !important;
         backdrop-filter: blur(28px) saturate(140%);
         box-shadow: inset 0 1px 0 rgba(225,252,255,.18), 0 24px 70px rgba(0,0,0,.30);
     }
-    .login-brand { color:#f0fbff; font-size:2.6rem; font-weight:750; letter-spacing:.12em; }
-    .login-eyebrow { color:#74ddcf; font-size:.78rem; letter-spacing:.12em; margin:.35rem 0 1.4rem; }
+    .login-brand-row { display:flex; align-items:center; gap:1rem; padding-bottom:1.4rem;
+        margin-bottom:1.5rem; border-bottom:1px solid rgba(145,220,234,.20); }
+    .login-company-logo { width:72px; height:72px; object-fit:contain; flex:none; }
+    .login-brand-name { color:#f0fbff; font-size:1.2rem; font-weight:650; line-height:1.35; }
+    .login-eyebrow { color:#9dbcc9; font-size:.7rem; letter-spacing:.10em; margin-top:.4rem; }
     .login-heading { color:#f0fbff; font-size:1.65rem; line-height:1.25; font-weight:650; margin:0 0 .5rem; }
-    .login-intro { color:#aec7d2; font-size:.95rem; line-height:1.6; margin-bottom:1.2rem; }
+    .login-intro { color:#aec7d2; font-size:.9rem; line-height:1.6; margin-bottom:1.2rem; }
     .st-key-login_shell [data-testid="stRadio"] [role="radiogroup"] { gap:.55rem; flex-wrap:wrap; }
     .st-key-login_shell [data-testid="stRadio"] [role="radiogroup"] label {
         flex:1; min-width:150px; margin:0;
@@ -246,16 +250,19 @@ if SS["access_level"] is None:
         margin-top:.75rem; color:#91afbd; font-size:.77rem; line-height:1.6; }
     @media(max-width:600px) {
         .st-key-login_shell { margin: .5rem auto; padding:1.25rem; border-radius:16px; }
-        .login-brand { font-size:2.2rem; }
+        .login-company-logo { width:58px; height:58px; }
+        .login-brand-row { gap:.8rem; padding-bottom:1rem; margin-bottom:1.1rem; }
+        .login-brand-name { font-size:1.05rem; }
         .login-heading { font-size:1.45rem; }
     }
     </style>
     """, unsafe_allow_html=True)
     with st.container(border=True, key="login_shell"):
-        st.markdown('<div class="login-brand">EFL</div>'
-                    '<div class="login-eyebrow">RECEIVING CONTROL</div>'
-                    '<div class="login-heading">Welcome to your workspace</div>'
-                    '<div class="login-intro">Track ASN receipts, inventory checks and AX completion in one place.</div>',
+        st.markdown(f'<div class="login-brand-row"><img class="login-company-logo" src="{assets.company_logo_data_uri()}" alt="EFL company logo">'
+                    '<div><div class="login-brand-name">Receiving Control</div>'
+                    '<div class="login-eyebrow">ASN · INVENTORY · GRN</div></div></div>'
+                    '<div class="login-heading">Welcome back</div>'
+                    '<div class="login-intro">Choose your workspace to review receipts or manage receiving operations.</div>',
                     unsafe_allow_html=True)
         choice = st.radio("Access mode", ["Dashboard", "Central System"], horizontal=True,
                           key="login_access_mode")
@@ -2044,20 +2051,18 @@ elif page == "Discrepancies":
             with st.container(border=True, key="discrepancy_detail"):
                 st.markdown(f"**ASN {ui.esc(issue['ASN NO'])} · HU {ui.esc(issue['HU ID'])}**")
                 st.caption(f"Discrepancy record: {issue['STATUS']} · {issue['DISCREPANCY TYPE']}")
-                st.caption("Original finding · quantities at the time this issue was raised")
-                ui.stats([
-                    {"value": clean(issue["ASN QTY"]) or "—", "label": "ASN expected", "note": "Recorded at detection"},
-                    {"value": clean(issue["INV QTY"]) or "0", "label": "Inventory found", "note": "Recorded at detection", "tone": "info"},
-                    {"value": clean(issue["QTY DIFF"]) or "—", "label": "Difference", "note": "Inventory minus ASN", "tone": "warn"},
-                ], cols=3)
-                st.write(clean(issue["DETAIL"]))
                 if clean(issue["STATUS"]) == schema.D_RESOLVED:
-                    st.success("Resolved automatically. The original finding above is retained as history.")
+                    st.success("Resolved automatically. The original finding is retained under Original issue history.")
                 if not current_line.empty:
                     line = current_line.iloc[0]
                     st.markdown("**Current saved comparison**")
                     st.caption(f"Last checked: {line.get('LAST RECON', '')}"
                                f" · {line.get('MATCH STATUS', '')}")
+                    ui.stats([
+                        {"value": clean(line.get("QTY")) or "—", "label": "ASN expected", "note": "Current saved quantity"},
+                        {"value": clean(line.get("INV QTY")) or "Not found", "label": "Inventory received", "note": "Current saved quantity", "tone": "info"},
+                        {"value": clean(line.get("QTY DIFF")) or "—", "label": "Difference", "note": "Inventory minus ASN", "tone": "ok" if clean(line.get("MATCH STATUS")) == "MATCHED" else "warn"},
+                    ], cols=3)
                     comparison = pd.DataFrame([
                         {"Field": "Quantity", "ASN expected": clean(line.get("QTY")),
                          "Inventory received": clean(line.get("INV QTY")) or "Not found",
@@ -2072,7 +2077,15 @@ elif page == "Discrepancies":
                     st.caption(f"Quantity unit: {clean(line.get('UOM')) or 'Not specified'}")
                     show(comparison, height=180)
                 else:
-                    st.info("No current ASN line is available. The discrepancy record above is retained.")
+                    st.info("No current ASN line is available. The original finding is retained in the history below.")
+                with st.expander("Original issue history"):
+                    st.caption("Historical quantities recorded when this issue was raised.")
+                    ui.stats([
+                        {"value": clean(issue["ASN QTY"]) or "—", "label": "ASN expected", "note": "Recorded at detection"},
+                        {"value": clean(issue["INV QTY"]) or "0", "label": "Inventory found", "note": "Recorded at detection", "tone": "info"},
+                        {"value": clean(issue["QTY DIFF"]) or "—", "label": "Difference", "note": "Recorded at detection", "tone": "warn"},
+                    ], cols=3)
+                    st.write(clean(issue["DETAIL"]))
                 ui.section("Next action", "Choose the action that matches the finding's current state.")
                 if clean(issue["STATUS"]) == schema.D_OPEN:
                     st.warning("Check the source document and the latest Korber inventory. Upload a corrected report when available, then compare again.")

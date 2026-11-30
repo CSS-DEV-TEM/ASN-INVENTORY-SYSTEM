@@ -959,7 +959,13 @@ def render_enterprise_sidebar(groups, session):
         padding: 0 0 10px;
         margin-bottom: 4px;
         border-bottom: 1px solid rgba(150, 190, 210, 0.18);
+        display: flex;
+        align-items: center;
+        gap: .75rem;
     }
+    .efl-sidebar-brand img { width: 48px; height: 48px; object-fit: contain; flex: none; }
+    .efl-sidebar-brand .brand-title { color:#eef4fa; font-size:1rem; font-weight:650; line-height:1.35; }
+    .efl-sidebar-brand .brand-caption { display:block; color:#a8b8ca; font-size:.7rem; margin-top:.2rem; }
 
     .efl-sidebar-brand strong {
         display: block;
@@ -999,10 +1005,11 @@ def render_enterprise_sidebar(groups, session):
             st.rerun()
 
     with st.sidebar:
-        st.markdown("""
+        st.markdown(f"""
         <div class="efl-sidebar-brand">
-            <strong>EFL</strong>
-            <span>Receiving Control</span>
+            <img src="{assets.company_logo_data_uri()}" alt="EFL company logo">
+            <div><div class="brand-title">Receiving Control</div>
+            <span class="brand-caption">ASN &amp; GRN workspace</span></div>
         </div>
         """, unsafe_allow_html=True)
 
