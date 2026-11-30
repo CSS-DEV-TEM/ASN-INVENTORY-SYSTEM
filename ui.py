@@ -937,6 +937,23 @@ def render_enterprise_sidebar(groups, session):
         color: #d8ebf3;
         box-shadow: inset 0 1px 0 rgba(225,252,255,.06);
     }
+    section[data-testid="stSidebar"] .st-key-sidebar_operator button,
+    section[data-testid="stSidebar"] .st-key-sidebar_logout button,
+    section[data-testid="stSidebar"] .st-key-sidebar_workspace [data-testid="stExpander"] > details > summary {
+        min-height: 44px;
+        padding: .6rem .75rem;
+        border: 1px solid rgba(145,220,234,.30);
+        border-radius: 11px;
+        background: linear-gradient(135deg, rgba(88,157,177,.18), rgba(9,29,42,.5));
+        box-shadow: inset 0 1px 0 rgba(220,250,255,.09);
+        color: #d8ebf3;
+        justify-content: flex-start;
+    }
+    section[data-testid="stSidebar"] .st-key-sidebar_operator button:hover,
+    section[data-testid="stSidebar"] .st-key-sidebar_logout button:hover {
+        background: rgba(14,184,166,.15);
+        border-color: rgba(36,212,190,.55);
+    }
 
     .efl-sidebar-brand {
         padding: 0 0 10px;

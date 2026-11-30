@@ -50,8 +50,8 @@ def render_control() -> None:
     Drop it into its own column in the top controls row.
     """
     live = SS.get("rt_live", False)
-    label = "🟢 Live" if live else "⚪ Live"
-    with st.popover(label, use_container_width=True):
+    label = "Live on" if live else "Live off"
+    with st.popover(label, icon=":material/sensors:" if live else ":material/sensors_off:", use_container_width=True):
         st.toggle(
             "Real-time updates", key="rt_live",
             help="Automatically pull fresh data from Google Sheets on a timer "

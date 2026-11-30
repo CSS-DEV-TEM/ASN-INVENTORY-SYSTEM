@@ -208,117 +208,64 @@ def central_password() -> str:
 
 # ───────────────────────────── login gate ─────────────────────────────
 if SS["access_level"] is None:
-    st.markdown(f"""
+    st.markdown("""
     <style>
-      .block-container {{ padding-top: 4.5rem; position: relative; z-index: 2; }}
-
-      /* ── animated backdrop (behind everything, click-through) ── */
-      @keyframes auroraDrift {{
-        0%   {{ transform: translate(0,0) scale(1); }}
-        50%  {{ transform: translate(6%, 4%) scale(1.15); }}
-        100% {{ transform: translate(0,0) scale(1); }}
-      }}
-      @keyframes floatUp {{
-        0%   {{ transform: translateY(0) translateX(0); opacity:0; }}
-        12%  {{ opacity:.7; }}
-        88%  {{ opacity:.7; }}
-        100% {{ transform: translateY(-92vh) translateX(22px); opacity:0; }}
-      }}
-      @keyframes gridPan {{
-        from {{ background-position: 0 0; }}
-        to   {{ background-position: 46px 46px; }}
-      }}
-      .login-stage {{ position: fixed; inset: 0; z-index: 0; overflow: hidden;
-          pointer-events: none;
-          background:
-            radial-gradient(1200px 700px at 50% -10%, {ACCENT}14, transparent 60%),
-            linear-gradient(180deg, {ui.BG}, #070d17 70%); }}
-      .login-stage .grid {{ position:absolute; inset:-2px; opacity:.35;
-          background-image:
-            linear-gradient({ui.LINE}55 1px, transparent 1px),
-            linear-gradient(90deg, {ui.LINE}55 1px, transparent 1px);
-          background-size:46px 46px; animation:gridPan 9s linear infinite;
-          -webkit-mask-image:radial-gradient(900px 600px at 50% 32%, #000 30%, transparent 75%);
-                  mask-image:radial-gradient(900px 600px at 50% 32%, #000 30%, transparent 75%); }}
-      .login-stage .blob {{ position:absolute; border-radius:50%;
-          filter: blur(60px); opacity:.5; animation: auroraDrift 14s ease-in-out infinite; }}
-      .login-stage .b1 {{ width:460px; height:460px; left:-6%; top:-8%;
-          background:{ACCENT}; }}
-      .login-stage .b2 {{ width:420px; height:420px; right:-8%; top:10%;
-          background:{ui.INFO}; animation-delay:-5s; opacity:.32; }}
-      .login-stage .b3 {{ width:380px; height:380px; left:38%; bottom:-14%;
-          background:{ui.ACCENT_2}; animation-delay:-9s; opacity:.38; }}
-      .login-stage .p {{ position:absolute; bottom:-12px; width:5px; height:5px;
-          border-radius:50%; background:{ACCENT}; box-shadow:0 0 8px {ACCENT};
-          animation:floatUp linear infinite; }}
-      .login-stage .p:nth-child(4)  {{ left:12%; animation-duration:11s; animation-delay:0s; }}
-      .login-stage .p:nth-child(5)  {{ left:26%; animation-duration:14s; animation-delay:3s; background:{ui.INFO}; box-shadow:0 0 8px {ui.INFO}; }}
-      .login-stage .p:nth-child(6)  {{ left:44%; animation-duration:9s;  animation-delay:1.5s; }}
-      .login-stage .p:nth-child(7)  {{ left:61%; animation-duration:13s; animation-delay:4s; }}
-      .login-stage .p:nth-child(8)  {{ left:76%; animation-duration:10s; animation-delay:2s; background:{ui.INFO}; box-shadow:0 0 8px {ui.INFO}; }}
-      .login-stage .p:nth-child(9)  {{ left:88%; animation-duration:15s; animation-delay:5.5s; }}
-
-      /* ── brand card ── */
-      @keyframes cardRise {{
-        from {{ opacity:0; transform:translateY(16px) scale(.98); }}
-        to   {{ opacity:1; transform:translateY(0) scale(1); }}
-      }}
-      @keyframes markGlow {{
-        0%,100% {{ box-shadow:0 0 0 0 {ACCENT}00, 0 8px 22px {ACCENT}30; transform:translateY(0); }}
-        50%     {{ box-shadow:0 0 0 10px {ACCENT}00, 0 14px 30px {ACCENT}55; transform:translateY(-3px); }}
-      }}
-      @keyframes shimmer {{ to {{ background-position:200% center; }} }}
-
-      .login-card-wrap {{ position:relative; z-index:2; max-width:400px;
-          margin:1.5rem auto .2rem auto; padding:1.9rem 2rem 1.4rem 2rem;
-          border-radius:18px; text-align:center;
-          background:linear-gradient(180deg, {ui.SURFACE}f2, {ui.SURFACE}cc);
-          border:1px solid {ui.LINE}; backdrop-filter:blur(10px);
-          box-shadow:0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 #ffffff0a;
-          animation:cardRise .7s cubic-bezier(.2,.8,.2,1) both; }}
-      .login-mark {{
-          width:56px; height:56px; border-radius:15px;
-          background:linear-gradient(135deg, {ACCENT}, {ui.ACCENT_2});
-          color:#04211d; font-weight:850; font-size:1.2rem; letter-spacing:.02em;
-          display:flex; align-items:center; justify-content:center;
-          margin:0 auto 1rem auto; animation:markGlow 3.2s ease-in-out infinite; }}
-      .login-title {{ font-size:1.22rem; font-weight:760; letter-spacing:-.02em;
-          margin-bottom:.25rem;
-          background:linear-gradient(90deg, {INK} 10%, {ACCENT} 40%, {INK} 70%);
-          background-size:200% auto; -webkit-background-clip:text;
-          background-clip:text; -webkit-text-fill-color:transparent;
-          animation:shimmer 5s linear infinite; }}
-      .login-sub {{ font-size:.82rem; color:{MUTED}; margin-bottom:.2rem; }}
-      .login-sub .dotlive {{ display:inline-block; width:7px; height:7px;
-          border-radius:50%; background:{OK}; margin-right:.4rem;
-          box-shadow:0 0 0 0 {OK}aa; animation:markGlow 2s ease-in-out infinite; }}
-
-      /* let the sign-in widgets float above the backdrop */
-      [data-testid="stRadio"], .stTextInput, .stButton, [data-testid="stCaptionContainer"] {{
-          position:relative; z-index:2; }}
+    [data-testid="stMainBlockContainer"] { padding-top: 2rem !important; }
+    .st-key-login_shell {
+        width: 100%; max-width: 480px; margin: clamp(1rem, 7vh, 4rem) auto 1rem;
+        padding: 2rem; border-radius: 22px;
+        background: linear-gradient(145deg, rgba(76,142,163,.23), rgba(9,30,43,.65) 60%);
+        border: 1px solid rgba(145,220,234,.46) !important;
+        backdrop-filter: blur(28px) saturate(140%);
+        box-shadow: inset 0 1px 0 rgba(225,252,255,.18), 0 24px 70px rgba(0,0,0,.30);
+    }
+    .login-brand { color:#f0fbff; font-size:2.6rem; font-weight:750; letter-spacing:.12em; }
+    .login-eyebrow { color:#74ddcf; font-size:.78rem; letter-spacing:.12em; margin:.35rem 0 1.4rem; }
+    .login-heading { color:#f0fbff; font-size:1.65rem; line-height:1.25; font-weight:650; margin:0 0 .5rem; }
+    .login-intro { color:#aec7d2; font-size:.95rem; line-height:1.6; margin-bottom:1.2rem; }
+    .st-key-login_shell [data-testid="stRadio"] [role="radiogroup"] { gap:.55rem; flex-wrap:wrap; }
+    .st-key-login_shell [data-testid="stRadio"] [role="radiogroup"] label {
+        flex:1; min-width:150px; margin:0;
+        padding:.65rem .7rem; border:1px solid rgba(145,220,234,.25);
+        border-radius:10px; background:rgba(13,37,51,.4);
+    }
+    .st-key-login_shell [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+        background:rgba(14,184,166,.17); border-color:#27cbb9;
+        box-shadow:inset 0 1px 0 rgba(173,255,236,.12);
+    }
+    .st-key-login_shell [data-testid="stForm"] {
+        border:0; padding:0; background:transparent; box-shadow:none;
+    }
+    .st-key-login_shell [data-testid="stFormSubmitButton"] button {
+        background:linear-gradient(180deg, #079f98, #006d70);
+        border:1px solid #18d5c1; border-radius:10px; min-height:44px;
+        box-shadow:inset 0 1px 12px rgba(100,255,232,.18);
+        color:#efffff;
+    }
+    .login-footnote { border-top:1px solid rgba(145,220,234,.18); padding-top:1rem;
+        margin-top:.75rem; color:#91afbd; font-size:.77rem; line-height:1.6; }
+    @media(max-width:600px) {
+        .st-key-login_shell { margin: .5rem auto; padding:1.25rem; border-radius:16px; }
+        .login-brand { font-size:2.2rem; }
+        .login-heading { font-size:1.45rem; }
+    }
     </style>
-    <div class="login-stage">
-      <div class="grid"></div>
-      <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
-      <span class="p"></span><span class="p"></span><span class="p"></span>
-      <span class="p"></span><span class="p"></span><span class="p"></span>
-    </div>
-    <div class="login-card-wrap">
-      <div class="login-mark">EFL</div>
-      <div class="login-title">Receiving Control</div>
-      <div class="login-sub"><span class="dotlive"></span>Real-time control system — sign in to continue</div>
-    </div>
     """, unsafe_allow_html=True)
-
-    _, mid, _ = st.columns([1, 1.3, 1])
-    with mid:
-        choice = st.radio("Login as", ["Dashboard", "Central System"],
-                          horizontal=True, label_visibility="collapsed")
+    with st.container(border=True, key="login_shell"):
+        st.markdown('<div class="login-brand">EFL</div>'
+                    '<div class="login-eyebrow">RECEIVING CONTROL</div>'
+                    '<div class="login-heading">Welcome to your workspace</div>'
+                    '<div class="login-intro">Track ASN receipts, inventory checks and AX completion in one place.</div>',
+                    unsafe_allow_html=True)
+        choice = st.radio("Access mode", ["Dashboard", "Central System"], horizontal=True,
+                          key="login_access_mode")
         if choice == "Central System":
-            pw = st.text_input("Password", type="password",
-                               placeholder="Password", label_visibility="collapsed")
-            if st.button("Log in", type="primary", use_container_width=True,
-                        key="login_central"):
+            st.caption("Operational workspace · uploads, reconciliation and posting records.")
+            with st.form("central_sign_in", border=False):
+                pw = st.text_input("Password", type="password", placeholder="Enter your password")
+                submitted = st.form_submit_button("Log in", type="primary", use_container_width=True,
+                                                  icon=":material/login:")
+            if submitted:
                 configured_password = central_password()
                 if not configured_password:
                     st.error("Central access is not configured. Set auth.central_password in the app secrets.")
@@ -328,14 +275,14 @@ if SS["access_level"] is None:
                     st.rerun()
                 else:
                     st.error("Incorrect password.")
-            st.caption("Full access to every page.")
         else:
+            st.caption("Review overview, pending holds, discrepancies, attachments and search.")
             if st.button("Log in", type="primary", use_container_width=True,
-                        key="login_dashboard"):
+                         icon=":material/login:", key="login_dashboard"):
                 SS["access_level"] = "dashboard"
                 st.rerun()
-            st.caption("Dashboard, Pending List, Discrepancies, "
-                       "Attachments and Search only.")
+        st.markdown('<div class="login-footnote">ASN → Inventory comparison → Korber GRN → AX posting → Complete</div>',
+                    unsafe_allow_html=True)
     st.stop()
 
 
@@ -573,13 +520,13 @@ st.markdown(f"""
 ui.render_enterprise_sidebar(GROUPS, SS)
 
 st.sidebar.divider()
-pc1 = st.sidebar.container()
-with st.sidebar.expander("Workspace controls"):
+pc1 = st.sidebar.container(key="sidebar_operator")
+with st.sidebar.container(key="sidebar_workspace"), st.expander("Workspace controls", icon=":material/tune:"):
     pc2, pc3, pc4, pc5 = (st.container() for _ in range(4))
-pc6 = st.sidebar.container()
+pc6 = st.sidebar.container(key="sidebar_logout")
 
 with pc1:
-    with st.popover("👤 Operator", use_container_width=True):
+    with st.popover("Operator", icon=":material/person_outline:", use_container_width=True):
         names = [n for n in _users["USER NAME"].astype(str) if n.strip()] \
             if not _users.empty else []
         who = st.selectbox("Select operator", ["Select"] + names + ["Add a name"],
@@ -589,7 +536,7 @@ with pc1:
         SS["user"] = "" if who == "Select" else who
 
 with pc2:
-    with st.popover("🔐 Admin Access", use_container_width=True):
+    with st.popover("Admin Access", icon=":material/lock_outline:", use_container_width=True):
         pin = st.text_input("Admin PIN", type="password", key="pin_in")
         if st.button("Verify", key="pin_btn", use_container_width=True):
             _s = gsheets.settings_dict()
@@ -600,12 +547,12 @@ with pc3:
     realtime.render_control()
 
 with pc4:
-    if st.button("🔄 Data", key="refresh_btn", use_container_width=True):
+    if st.button("Refresh data", icon=":material/refresh:", key="refresh_btn", use_container_width=True):
         gsheets.refresh()
         st.rerun()
 
 with pc5:
-    with st.popover("ℹ️ Status", use_container_width=True):
+    with st.popover("Status", icon=":material/info:", use_container_width=True):
         st.markdown(f"**Login:** {'Central System' if SS['access_level'] == 'central' else 'Dashboard'}")
         st.markdown(f"**Operator:** {SS['user'] or 'not set'}")
         st.markdown(f"**Access:** {'admin' if SS['role'] == 'admin' else 'standard'}")
@@ -619,7 +566,7 @@ with pc5:
             st.info(f"✅ Created sheets: {', '.join(_new_tabs)}")
 
 with pc6:
-    if st.button("🚪 Log out", key="logout_btn", use_container_width=True):
+    if st.button("Log out", icon=":material/logout:", key="logout_btn", use_container_width=True):
         SS["access_level"] = None
         SS["role"] = "user"
         st.rerun()
