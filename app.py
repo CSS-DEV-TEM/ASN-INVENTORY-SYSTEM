@@ -1288,38 +1288,42 @@ elif page == "Inventory":
                 st.error(meta["error"])
             else:
                 note = f"{f.name} · {sheet} · {len(df)} rows"
+                # Publish session results only after the whole transaction commits.
+                # A rejected concurrent save must never look like a successful import.
+                SS.pop("inventory_import", None)
+                SS.pop("auto", None)
+                try:
+                    with db.transaction():
+                        with st.spinner("Merging inventory..."):
+                            merge = pipeline.merge_inventory(df)
+                        res = None
+                        if auto_recon:
+                            with st.spinner("Reconciling..."):
+                                full = pipeline.from_sheet_rows(db.get_df("INVENTORY"))
+                                res = pipeline.auto_reconcile(
+                                    full, cfg_recon(),
+                                    user=SS["user"] or "auto",
+                                    note=note, push_ax=auto_push,
+                                    make_email=auto_mail, settings=s)
+                except db.D1Conflict:
+                    st.warning("Another operator saved changes while this comparison was running. "
+                               "This upload was not saved. Refresh this page, review the report "
+                               "and try again.")
+                    if st.button("Refresh and review", key="inventory_conflict_refresh"):
+                        st.rerun()
+                    st.stop()
+                except db.D1Error as exc:
+                    st.error(str(exc))
+                    st.caption("Refresh and check the saved inventory before repeating the upload.")
+                    st.stop()
                 SS["inv_df"] = df
                 SS["inv_note"] = f"{note} · {now_str()}"
-
-                with db.transaction():
-                    with st.spinner("Merging inventory..."):
-                        merge = pipeline.merge_inventory(df)
-                    SS["inventory_import"] = {
-                        "file": f.name, "sheet": sheet, "at": now_str(), **merge
-                    }
-                    st.success(
-                        f"Inventory merged - {merge['uploaded']} row(s) read: "
-                        f"{merge['added']} new pallet/item/lot row(s) added, "
-                        f"{merge['updated']} row(s) had a changed Actual Qty "
-                        f"and were updated, {merge['unchanged']} row(s) were "
-                        f"already up to date and left untouched. "
-                        f"{merge['total']} rows held in total.")
-
-                    if auto_recon:
-                        with st.spinner("Reconciling..."):
-                            full = pipeline.from_sheet_rows(db.get_df("INVENTORY"))
-                            res = pipeline.auto_reconcile(
-                                full, cfg_recon(),
-                                user=SS["user"] or "auto",
-                                note=note, push_ax=auto_push,
-                                make_email=auto_mail, settings=s)
-                        SS["auto"] = res
-                        if res.get("email"):
-                            SS["email"] = res["email"]
-                    else:
-                        SS["auto"] = None
-                        st.info("Automatic reconciliation is switched off. Run it from "
-                                "the Reconciliation page.")
+                SS["inventory_import"] = {
+                    "file": f.name, "sheet": sheet, "at": now_str(), **merge
+                }
+                SS["auto"] = res
+                if res and res.get("email"):
+                    SS["email"] = res["email"]
                 st.rerun()
 
     with st.expander("Check stored inventory without saving"):

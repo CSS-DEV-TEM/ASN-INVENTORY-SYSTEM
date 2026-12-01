@@ -1,4 +1,4 @@
-# D1 test setup
+# D1 setup
 
 The app uses D1 only through an authenticated Worker. The earlier Google Sheets
 migration is complete; the original source and local snapshot are retained as
@@ -55,6 +55,32 @@ api_token = "YOUR_RANDOM_WORKER_SECRET"
 
 Environment equivalents are
 `GRN_DATA_BACKEND`, `GRN_D1_API_URL`, and `GRN_D1_API_TOKEN`.
+
+## Separate production backend
+
+`wrangler.jsonc` targets the test backend. `wrangler.production.jsonc` targets
+the separate `efl-receiving-prod` database and `efl-receiving-api-prod` Worker.
+Always pass the production config explicitly, from this folder:
+
+```powershell
+npx.cmd wrangler d1 migrations apply efl-receiving-prod --remote --config wrangler.production.jsonc
+npx.cmd wrangler secret put API_TOKEN --config wrangler.production.jsonc
+npx.cmd wrangler deploy --config wrangler.production.jsonc
+```
+
+Use a separate production secret of at least 32 random characters. Keep it in a
+password manager and the ignored app secrets file, never this repository.
+Set the app's private D1 URL to the deployed production Worker URL and its token
+to that same production secret, then restart Streamlit. Verify status reports
+`environment=production` and `database_label=efl-receiving-prod` before writing.
+For a fresh database, initialize defaults in Settings and configure operators,
+matching rules and automation. Change the seeded admin PIN before real use.
+Preview version URLs are deliberately disabled; the normal authenticated
+workers.dev endpoint remains enabled.
+
+Transaction-only reset in Maintenance retains users and settings but permanently
+removes operational records. Use it only for a database containing disposable test
+data, with other operators' writes paused. Never reset mixed real and test data.
 
 ## Back up and restore records
 

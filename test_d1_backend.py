@@ -1,11 +1,16 @@
 """Exercise Python -> authenticated Worker -> real SQLite, without cloud credentials."""
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
+from urllib.error import URLError
+from types import SimpleNamespace
 
 import pandas as pd
 
@@ -92,6 +97,61 @@ class D1IntegrationTests(unittest.TestCase):
         db.overwrite('ASN_SUMMARY', db.get_df('ASN_SUMMARY'))
         self.assertEqual(db._request({'op': 'read', 'table': 'ASN_SUMMARY'})['revision'], before)
 
+    def race(self, operation):
+        """Two independent operator transactions read before either may commit."""
+        ready = Barrier(2)
+        def operator(number):
+            try:
+                with db.transaction():
+                    operation(number)
+                    ready.wait(timeout=15)
+                return 'saved'
+            except db.D1Conflict:
+                return 'conflict'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(operator, range(2)))
+
+    def test_two_operators_edit_same_asn_without_lost_update(self):
+        self.add_asn()
+        outcomes = self.race(lambda n: db.upsert('ASN_SUMMARY', [
+            {'ASN NO': 'A', 'REMARK': f'operator-{n}'}]))
+        self.assertCountEqual(outcomes, ['saved', 'conflict'])
+        rows = db.get_df('ASN_SUMMARY')
+        self.assertEqual(len(rows), 1)
+        winner = outcomes.index('saved')
+        self.assertEqual(rows.iloc[0]['REMARK'], f'operator-{winner}')
+        # The rejected operator explicitly refreshes and saves a reviewed change.
+        db.upsert('ASN_SUMMARY', [{'ASN NO': 'A', 'REMARK': 'reviewed-after-refresh'}])
+        self.assertEqual(db.get_df('ASN_SUMMARY').iloc[0]['REMARK'], 'reviewed-after-refresh')
+
+    def test_simultaneous_duplicate_inventory_upload_is_not_duplicated(self):
+        self.add_asn()
+        outcomes = self.race(lambda n: pipeline.merge_inventory(self.inventory(1320)))
+        self.assertCountEqual(outcomes, ['saved', 'conflict'])
+        self.assertEqual(len(db.get_df('INVENTORY')), 1)
+        revision = db._request({'op': 'read', 'table': 'INVENTORY'})['revision']
+        result = pipeline.merge_inventory(self.inventory(1320))
+        self.assertEqual(result['unchanged'], 1)
+        self.assertEqual(result['added'], 0)
+        self.assertEqual(db._request({'op': 'read', 'table': 'INVENTORY'})['revision'], revision)
+
+    def test_simultaneous_ax_completion_keeps_one_reference_and_atomic_state(self):
+        self.add_asn()
+        with db.transaction():
+            pipeline.merge_inventory(self.inventory(1320))
+            self.reconcile(self.inventory(1320))
+        outcomes = self.race(lambda n: pipeline.record_ax_completion(
+            ['A'], f'AX-{n}', '2026-12-01', f'operator-{n}'))
+        self.assertCountEqual(outcomes, ['saved', 'conflict'])
+        reference = f"AX-{outcomes.index('saved')}"
+        summary = db.get_df('ASN_SUMMARY').iloc[0]
+        self.assertEqual(summary['OVERALL'], schema.S_COMPLETE)
+        self.assertEqual(summary['AX GRN NO'], reference)
+        self.assertEqual(len(db.get_df('AX_GRN')), 1)
+        self.assertEqual(db.get_df('AX_GRN').iloc[0]['AX GRN NO'], reference)
+        self.assertTrue((db.get_df('ASN_DETAIL')['AX GRN'] == schema.AX_DONE).all())
+        self.assertFalse((db.get_df('PENDING')['STATUS'] == 'OPEN').any())
+
     def test_nested_operation_exception_rolls_back_every_table(self):
         with self.assertRaisesRegex(ValueError, 'abort'):
             with db.transaction():
@@ -102,6 +162,59 @@ class D1IntegrationTests(unittest.TestCase):
 
     def test_read_failure_is_not_returned_as_empty_data(self):
         with patch.dict(os.environ, {'GRN_D1_API_TOKEN': 'wrong-token'}):
+            with self.assertRaises(db.D1Error):
+                db.get_df('ASN_DETAIL')
+
+    def test_lost_response_after_commit_retries_same_request_without_duplicates(self):
+        opener = db.build_opener(db._NoRedirect())
+        attempts = []
+        def send(request, **kwargs):
+            body = json.loads(request.data)
+            if body['op'] == 'apply':
+                attempts.append(body['request_id'])
+                if len(attempts) == 1:
+                    # Real Worker commits, then simulate losing its response.
+                    with opener.open(request, **kwargs) as response:
+                        response.read()
+                    raise URLError('simulated response lost after commit')
+            return opener.open(request, **kwargs)
+        with patch.object(db, 'build_opener', return_value=SimpleNamespace(open=send)), \
+             patch.object(db.time, 'sleep'):
+            self.add_asn()
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0], attempts[1])
+        for table in ['ASN_DETAIL', 'ASN_SUMMARY']:
+            result = db._request({'op': 'read', 'table': table})
+            self.assertEqual(len(result['rows']), 1)
+            self.assertEqual(result['revision'], 1)
+
+    def test_connection_lost_before_commit_leaves_no_partial_save(self):
+        opener = db.build_opener(db._NoRedirect())
+        attempts = []
+        def send(request, **kwargs):
+            body = json.loads(request.data)
+            if body['op'] == 'apply':
+                attempts.append(body['request_id'])
+                raise URLError('simulated unavailable connection')
+            return opener.open(request, **kwargs)
+        with patch.object(db, 'build_opener', return_value=SimpleNamespace(open=send)), \
+             patch.object(db.time, 'sleep'):
+            with self.assertRaisesRegex(db.D1Error, 'refresh to verify'):
+                self.add_asn()
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(len(set(attempts)), 1)
+        for table in ['ASN_DETAIL', 'ASN_SUMMARY']:
+            result = db._request({'op': 'read', 'table': table})
+            self.assertEqual(result['rows'], [])
+            self.assertEqual(result['revision'], 0)
+        self.add_asn()  # Connectivity restored; a fresh save succeeds.
+        self.assertEqual(len(db.get_df('ASN_DETAIL')), 1)
+        self.assertEqual(len(db.get_df('ASN_SUMMARY')), 1)
+
+    def test_network_read_failure_raises_instead_of_returning_empty_database(self):
+        with patch.object(db, 'build_opener', return_value=SimpleNamespace(
+                open=lambda *args, **kwargs: (_ for _ in ()).throw(URLError('offline')))), \
+             patch.object(db.time, 'sleep'):
             with self.assertRaises(db.D1Error):
                 db.get_df('ASN_DETAIL')
 

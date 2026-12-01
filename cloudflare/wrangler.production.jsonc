@@ -1,0 +1,14 @@
+{
+  "name": "efl-receiving-api-prod",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ENVIRONMENT": "production", "DATABASE_LABEL": "efl-receiving-prod" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "efl-receiving-prod",
+    "database_id": "659ccc23-36c0-493b-bd2c-8b5974dacd43",
+    "migrations_dir": "migrations"
+  }]
+}
