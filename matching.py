@@ -17,6 +17,7 @@ When every line of an ASN is MATCHED the ASN becomes KORBER GRN DONE.
 from __future__ import annotations
 
 from datetime import datetime
+import uuid
 
 import pandas as pd
 
@@ -44,7 +45,7 @@ def now_str() -> str:
 
 
 def run_id() -> str:
-    return "RUN-" + datetime.now().strftime("%y%m%d-%H%M%S")
+    return "RUN-" + datetime.now().strftime("%y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8].upper()
 
 
 # ───────────────────────── inventory index ─────────────────────────

@@ -1,11 +1,11 @@
 """
 schema.py
 =========
-Defines every worksheet (tab) in the Google Sheet and its columns.
-gsheets.ensure_all() reads this schema and AUTO-CREATES any missing tab.
+Defines D1 data tables, columns, statuses and default master records.
+SQL migrations and the Worker allowlist are generated from this schema.
 
 Each sheet entry has:
-  - title   : the Google Sheet tab name
+  - title   : the logical table name
   - headers : column header list
   - kind    : "master" | "data" | "log"
   - key     : unique column used for upserts (if any)
@@ -185,8 +185,6 @@ DEFAULT_SETTINGS = [
     ["AUTO_RECON", "Y", "Reconcile automatically as soon as an inventory file is uploaded (Y/N)"],
     ["AUTO_PUSH_AX", "Y", "Move Korber GRN Done ASNs straight to AX GRN Pending (Y/N)"],
     ["AUTO_EMAIL", "Y", "Generate the mismatch email automatically after auto reconciliation (Y/N)"],
-    ["API_RATE_LIMIT", "55", "Maximum Google API calls per minute (Google allows 60)"],
-    ["CACHE_TTL", "90", "Sheet data cache lifetime in seconds"],
     ["EMAIL_TO", "", "Default To address for discrepancy emails"],
     ["EMAIL_CC", "", "Default Cc address for discrepancy emails"],
     ["COMPANY", "EFL", "Company name shown on reports and emails"],

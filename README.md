@@ -1,8 +1,9 @@
 # EFL Receiving Control
 
 A Streamlit application for comparing ASN documents with Korber inventory,
-tracking discrepancies, and recording completed AX goods receipts. Google Sheets
-stores the records; optional Cloudflare R2 storage holds original documents.
+tracking discrepancies, and recording completed AX goods receipts. Cloudflare D1
+stores the records through an authenticated Worker API. Optional Cloudflare R2
+storage holds original documents. See [D1 setup](cloudflare/README.md).
 
 ## Workflow
 
@@ -33,9 +34,10 @@ On macOS/Linux, use `.venv/bin/python` instead of the Windows interpreter path.
 
 ## Configuration
 
-Enable the Google Sheets and Google Drive APIs for a Google service account.
-Share the target spreadsheet with that account's `client_email` as an Editor.
-Populate `[app]` and `[gcp_service_account]` in the local secrets file.
+Deploy the Worker and apply the D1 SQL migrations as described in the setup guide.
+Populate `[cloudflare_d1].api_url` and `api_token` in the local secrets file. The
+token must match the Worker's `API_TOKEN` secret (at least 32 random characters).
+The app uses D1 only; no Google service account or Sheets connection is required.
 
 Set `[auth].central_password` for Central System access. Alternatively, set the
 `GRN_CENTRAL_PASSWORD` environment variable, which takes precedence. There is no
@@ -45,9 +47,9 @@ clear holds, manually close discrepancies, or run reconciliation. Use Central
 System for receiving operations. Dashboard mode has no password prompt, so host
 the application behind your organization's access controls when required.
 
-On first use, review **Administration → Settings**: create/update sheet headers,
+On first use, review **Administration → Settings**: verify the database schema,
 check matching rules, configure automation, and replace the seeded admin PIN.
-Use a separate spreadsheet for testing.
+Use a separate D1 database for testing.
 
 R2 attachments are optional. To enable them, populate `[cloudflare_r2]` in the
 secrets file. The configured public base URL must serve uploaded objects.
@@ -74,9 +76,9 @@ do not upload the local secrets file to GitHub.
 
 Overview, ASN Register, Upload ASN, Inventory, Discrepancies, AX Posting and
 Reports & Pending form the main navigation. More tools contains manual
-reconciliation, attachments, discrepancy email drafts and cross-sheet search.
+reconciliation, attachments, discrepancy email drafts and cross-table search.
 Administration contains settings, direct data editing and maintenance tools.
-Data Manager opens in preview mode; enable direct editing to change a sheet.
+Data Manager opens in preview mode; enable direct editing to change a table.
 Manual reconciliation separates read-only preview from the saved run and shows
 the source and receipt selection belonging to the last result.
 
@@ -96,7 +98,9 @@ current saved comparison; resolved history retains the original variance.
 | `pipeline.py` | Inventory merge, comparison preview and saved reconciliation |
 | `matching.py` | Matching, receipt summaries and discrepancy calculations |
 | `parsing.py` | Excel/PDF parsing and embedded image extraction |
-| `gsheets.py` | Google Sheets access, cache and API throttling |
+| `data_store.py` | D1 data access and transaction boundaries |
+| `d1_backend.py` | Authenticated D1 adapter, row deltas and conflict detection |
+| `cloudflare/` | Worker API, SQL migrations and local integration tests |
 | `schema.py` | Sheet columns, statuses and initial settings |
 | `reporting.py` | Excel reports and email draft formatting |
 | `storage.py` | Optional Cloudflare R2 document storage |
@@ -107,13 +111,15 @@ current saved comparison; resolved history retains the original variance.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -v
+node --test cloudflare/worker.test.mjs
 .\.venv\Scripts\python.exe -m compileall -q .
 git diff --check
 ```
 
-The comparison and reporting regression tests use in-memory records and mocked storage. They
-do not need credentials or modify a spreadsheet. GitHub Actions runs the same
-Python checks. Actual Google Sheets/R2 integrations need configured test services.
+The tests use mocked storage or a disposable in-memory SQLite-backed Worker.
+They require Node 22+ for local integration tests, never use live credentials,
+and do not modify cloud data. GitHub Actions runs Python and Worker checks.
+Actual D1/R2 acceptance tests need configured test services.
 
 ## Files kept out of Git
 

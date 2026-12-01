@@ -1,0 +1,13 @@
+{
+  "name": "efl-receiving-api-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "ENVIRONMENT": "test", "DATABASE_LABEL": "efl-receiving-test" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "efl-receiving-test",
+    "database_id": "751f9214-e954-4f6c-ae0d-e5ffb1869028",
+    "migrations_dir": "migrations"
+  }]
+}

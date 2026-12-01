@@ -29,7 +29,7 @@ class ComparisonPreviewTests(unittest.TestCase):
 
     def test_preview_has_no_storage_calls_and_preserves_inputs(self):
         before = self.details.copy(deep=True)
-        with patch.multiple(pipeline.gsheets,
+        with patch.multiple(pipeline.db,
                             get_df=unittest.mock.Mock(side_effect=AssertionError("storage read")),
                             upsert=unittest.mock.Mock(side_effect=AssertionError("storage write")),
                             overwrite=unittest.mock.Mock(side_effect=AssertionError("storage write")),
@@ -59,9 +59,9 @@ class ComparisonPreviewTests(unittest.TestCase):
     def test_saved_pipeline_still_persists_only_eligible_receipts(self):
         tables = {"ASN_DETAIL": self.details, "ASN_SUMMARY": self.summary,
                   "AX_GRN": pd.DataFrame()}
-        with patch.object(pipeline.gsheets, "get_df", side_effect=lambda key: tables[key]), \
-             patch.object(pipeline.gsheets, "upsert") as write, \
-             patch.object(pipeline.gsheets, "append_rows") as log, \
+        with patch.object(pipeline.db, "get_df", side_effect=lambda key: tables[key]), \
+             patch.object(pipeline.db, "upsert") as write, \
+             patch.object(pipeline.db, "append_rows") as log, \
              patch.object(pipeline, "_ax_completed", return_value=set()), \
              patch.object(pipeline, "_auto_resolve", return_value=[]), \
              patch.object(pipeline, "pending_enabled", return_value=False), \

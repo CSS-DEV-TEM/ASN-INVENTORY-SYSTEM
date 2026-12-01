@@ -31,3 +31,10 @@ build/
 *.pdf
 .DS_Store
 Thumbs.db
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+migration-backups/
+*.sqlite
+*.sqlite3

@@ -1,7 +1,7 @@
 """
 app.py
 ======
-ASN to Korber GRN Control System (Streamlit + Google Sheets).
+ASN to Korber GRN Control System (Streamlit + Cloudflare D1).
 
 Flow
     ASN Upload (Excel or PDF)  ->  Inventory upload
@@ -22,7 +22,7 @@ import pandas as pd
 import streamlit as st
 
 import assets
-import gsheets
+import data_store as db
 import matching
 import parsing
 import pipeline
@@ -111,12 +111,12 @@ def finalize_bytes(start_date=None, end_date=None) -> bytes:
 
     Optionally filters by date range if start_date and end_date are provided.
     """
-    st_ = gsheets.settings_dict()
-    summ = gsheets.get_df("ASN_SUMMARY").copy()
-    det = gsheets.get_df("ASN_DETAIL").copy()
-    disc = gsheets.get_df("DISCREPANCY").copy()
-    ax = gsheets.get_df("AX_GRN").copy()
-    pend = gsheets.get_df("PENDING").copy()
+    st_ = db.settings_dict()
+    summ = db.get_df("ASN_SUMMARY").copy()
+    det = db.get_df("ASN_DETAIL").copy()
+    disc = db.get_df("DISCREPANCY").copy()
+    ax = db.get_df("AX_GRN").copy()
+    pend = db.get_df("PENDING").copy()
 
     # Filter by date range if provided
     if start_date and end_date:
@@ -399,15 +399,15 @@ if SS["access_level"] is None:
 
 
 def cfg_recon() -> dict:
-    s = gsheets.settings_dict()
+    s = db.settings_dict()
     return {
         "client": s.get("CLIENT_CODE", ""),
-        "strip_prefix": gsheets.setting_bool(s, "STRIP_CLIENT_PREFIX"),
-        "qty_tolerance": gsheets.setting_float(s, "QTY_TOLERANCE", 0.0),
-        "check_item": gsheets.setting_bool(s, "CHECK_ITEM"),
-        "check_lot": gsheets.setting_bool(s, "CHECK_LOT"),
-        "check_asn": gsheets.setting_bool(s, "CHECK_ASN_NO"),
-        "flag_extra": gsheets.setting_bool(s, "FLAG_EXTRA"),
+        "strip_prefix": db.setting_bool(s, "STRIP_CLIENT_PREFIX"),
+        "qty_tolerance": db.setting_float(s, "QTY_TOLERANCE", 0.0),
+        "check_item": db.setting_bool(s, "CHECK_ITEM"),
+        "check_lot": db.setting_bool(s, "CHECK_LOT"),
+        "check_asn": db.setting_bool(s, "CHECK_ASN_NO"),
+        "flag_extra": db.setting_bool(s, "FLAG_EXTRA"),
     }
 
 
@@ -420,7 +420,7 @@ def recheck_and_promote(asns: list[str], user: str) -> tuple[list[str], list[str
 
     Returns (moved, still_held).
     """
-    inv_full = pipeline.from_sheet_rows(gsheets.get_df("INVENTORY"))
+    inv_full = pipeline.from_sheet_rows(db.get_df("INVENTORY"))
     res = pipeline.auto_reconcile(
         inv_full, cfg_recon(), user=user or "unknown",
         asns=asns, note="Re-check", push_ax=True, make_email=False)
@@ -431,13 +431,13 @@ def recheck_and_promote(asns: list[str], user: str) -> tuple[list[str], list[str
 
 # ───────────────────────────── navigation ─────────────────────────────
 try:
-    _new_tabs = gsheets.ensure_missing_once()
-    _users = gsheets.get_df("USER-M")
+    _new_tabs = db.ensure_missing_once()
+    _users = db.get_df("USER-M")
 except Exception as e:
-    st.error("Could not connect to Google Sheets.")
+    st.error(f"Could not connect to the {db.backend_name().upper()} data backend.")
     st.error(f"**Connection error**\n\n```\n{e}\n```\n\n"
-             "Check that `gcp_service_account` and `app.spreadsheet_id` are set "
-             "correctly in `.streamlit/secrets.toml`.")
+             "Check the selected database backend and its connection settings "
+             "in `.streamlit/secrets.toml`.")
     st.stop()
 
 # grouped navigation
@@ -674,12 +674,12 @@ with pc1:
                         if not name:
                             st.error("Enter an operator name.")
                         else:
-                            existing_names = gsheets.get_df("USER-M")["USER NAME"].map(clean)
+                            existing_names = db.get_df("USER-M")["USER NAME"].map(clean)
                             existing = next((n for n in existing_names if n.casefold() == name.casefold()), None)
                             if existing:
                                 SS["user"] = existing
                             else:
-                                gsheets.append_rows("USER-M", [[f"OP-{uuid.uuid4().hex[:12]}", name, "user", "", "", "Y"]])
+                                db.append_rows("USER-M", [[f"OP-{uuid.uuid4().hex[:12]}", name, "user", "", "", "Y"]])
                                 SS["user"] = name
                             st.rerun()
         else:
@@ -689,7 +689,7 @@ with pc2:
     with st.popover("Admin Access", icon=":material/lock_outline:", use_container_width=True):
         pin = st.text_input("Admin PIN", type="password", key="pin_in")
         if st.button("Verify", key="pin_btn", use_container_width=True):
-            _s = gsheets.settings_dict()
+            _s = db.settings_dict()
             SS["role"] = "admin" if pin == str(_s.get("ADMIN_PIN", "1234")) else "user"
             st.success("✅ Admin access granted") if SS["role"] == "admin" else st.error("❌ Wrong PIN")
 
@@ -698,7 +698,7 @@ with pc3:
 
 with pc4:
     if st.button("Refresh data", icon=":material/refresh:", key="refresh_btn", use_container_width=True):
-        gsheets.refresh()
+        db.refresh()
         st.rerun()
 
 with pc5:
@@ -706,14 +706,7 @@ with pc5:
         st.markdown(f"**Login:** {'Central System' if SS['access_level'] == 'central' else 'Dashboard'}")
         st.markdown(f"**Operator:** {SS['user'] or 'not set'}")
         st.markdown(f"**Access:** {'admin' if SS['role'] == 'admin' else 'standard'}")
-        _st = gsheets.api_stats()
-        _bar = "red" if _st["last_minute"] > _st["limit"] * .8 else "green"
-        st.markdown(f"**API / min:** :{_bar}[{_st['last_minute']}/{_st['limit']}]")
-        _url = gsheets.spreadsheet_url()
-        if _url:
-            st.markdown(f"[Open Google Sheet]({_url})")
-        if _new_tabs:
-            st.info(f"✅ Created sheets: {', '.join(_new_tabs)}")
+        st.markdown(f"**Data backend:** {db.backend_name().upper()}")
 
 with pc6:
     if st.button("Log out", icon=":material/logout:", key="logout_btn", use_container_width=True):
@@ -739,7 +732,7 @@ page = SS["page"]
 _expected = ["ASN_SUMMARY", "ASN_DETAIL", "INVENTORY", "DISCREPANCY", "AX_GRN",
              "PENDING", "RECON_LOG", "EMAIL_LOG", "USER-M", "SETTINGS",
              "ATTACHMENTS"]
-_absent = [k for k in _expected if not gsheets.has_sheet(k)]
+_absent = [k for k in _expected if not db.has_sheet(k)]
 if _absent:
     st.error(f"⚠️ Schema mismatch - missing sheets: {', '.join(_absent)}")
 
@@ -751,8 +744,8 @@ if _absent:
 def topbar_for(page_name: str):
     """Context strip shown above every page."""
     try:
-        summ = gsheets.get_df("ASN_SUMMARY")
-        disc = gsheets.get_df("DISCREPANCY")
+        summ = db.get_df("ASN_SUMMARY")
+        disc = db.get_df("DISCREPANCY")
         pend = int((summ["AX GRN"] == schema.AX_PENDING).sum()) if not summ.empty else 0
         opn = int((disc["STATUS"] == schema.D_OPEN).sum()) if not disc.empty else 0
         total = len(summ)
@@ -775,37 +768,28 @@ if page == "Setup":
     hero("Settings", "Connections, matching rules, automation and API limits", "")
 
     t_sheets, t_rules, t_auto, t_api = st.tabs(
-        ["Sheets", "Matching rules", "Automation", "API & quota"])
+        ["Data storage", "Matching rules", "Automation", "API & quota"])
 
     with t_sheets, st.container(border=True, key="settings_t_sheets"):
-        ui.section("Storage & schema", "Inspect connected sheets and their required columns.")
-        c1, c2 = st.columns([1, 2])
-        with c1:
-            if st.button("Create or update all sheets", type="primary"):
-                with st.spinner("Working..."):
-                    created, patched = gsheets.ensure_all()
-                if created:
-                    st.success("Created: " + ", ".join(created))
-                if patched:
-                    st.info("Headers updated: " + ", ".join(patched))
-                if not created and not patched:
-                    st.success("All sheets are already in place.")
-        with c2:
-            st.caption("Every tab is created automatically, including on first "
-                       "write, so a missing sheet never causes an error.")
-        status = gsheets.sheet_status()
+        ui.section("Storage & schema", f"Connected backend: {db.backend_name().upper()}. Inspect tables and required columns.")
+        if st.button("Verify schema / initialize defaults", type="primary"):
+            with st.spinner("Checking D1 schema..."):
+                db.ensure_all()
+            st.success("D1 tables verified. Empty master tables initialized if needed.")
+        st.caption("Apply SQL migrations with Wrangler before starting. Initialize defaults only for a new empty database; do not seed before importing a backup.")
+        status = db.sheet_status()
         gaps = status[status["Missing columns"] != "-"]
         if not gaps.empty:
             ui.note(
-                "These sheets were created before the current version and are "
+                "These tables are "
                 "missing columns: "
                 + "; ".join(f"{r['Sheet']} ({r['Missing columns']})"
                             for _, r in gaps.iterrows())
-                + ". Use the button above to add them — existing data is kept.",
+                + ". Apply the matching D1 SQL migration before continuing.",
                 "Schema out of date", "warn")
         show(status)
 
-    s = gsheets.settings_dict()
+    s = db.settings_dict()
 
     with t_rules, st.container(border=True, key="settings_t_rules"):
         ui.section("Matching rules", "Review the fields and tolerance used for inventory comparison.")
@@ -818,20 +802,20 @@ if page == "Setup":
             a, b, c, d = st.columns(4)
             s["QTY_TOLERANCE"] = str(a.number_input(
                 "Quantity tolerance",
-                value=gsheets.setting_float(s, "QTY_TOLERANCE"), step=1.0))
+                value=db.setting_float(s, "QTY_TOLERANCE"), step=1.0))
             s["STRIP_CLIENT_PREFIX"] = "Y" if b.checkbox(
                 "Strip client prefix",
-                gsheets.setting_bool(s, "STRIP_CLIENT_PREFIX")) else "N"
+                db.setting_bool(s, "STRIP_CLIENT_PREFIX")) else "N"
             s["CHECK_ITEM"] = "Y" if c.checkbox(
-                "Check item", gsheets.setting_bool(s, "CHECK_ITEM")) else "N"
+                "Check item", db.setting_bool(s, "CHECK_ITEM")) else "N"
             s["CHECK_LOT"] = "Y" if d.checkbox(
-                "Check lot", gsheets.setting_bool(s, "CHECK_LOT")) else "N"
+                "Check lot", db.setting_bool(s, "CHECK_LOT")) else "N"
 
             a, b = st.columns(2)
             s["CHECK_ASN_NO"] = "Y" if a.checkbox(
-                "Check ASN number", gsheets.setting_bool(s, "CHECK_ASN_NO")) else "N"
+                "Check ASN number", db.setting_bool(s, "CHECK_ASN_NO")) else "N"
             s["FLAG_EXTRA"] = "Y" if b.checkbox(
-                "Flag extra HUs", gsheets.setting_bool(s, "FLAG_EXTRA")) else "N"
+                "Flag extra HUs", db.setting_bool(s, "FLAG_EXTRA")) else "N"
 
             a, b = st.columns(2)
             s["EMAIL_TO"] = a.text_input("Email To", s.get("EMAIL_TO", ""))
@@ -839,7 +823,7 @@ if page == "Setup":
             s["ADMIN_PIN"] = st.text_input("Admin PIN", s.get("ADMIN_PIN", "1234"), type="password")
 
             if st.form_submit_button("Save", type="primary"):
-                gsheets.save_settings(s)
+                db.save_settings(s)
                 st.success("Saved.")
 
     with t_auto, st.container(border=True, key="settings_t_auto"):
@@ -851,15 +835,15 @@ if page == "Setup":
         with st.form("settings_auto"):
             s["AUTO_RECON"] = "Y" if st.checkbox(
                 "Reconcile automatically on inventory upload",
-                gsheets.setting_bool(s, "AUTO_RECON")) else "N"
+                db.setting_bool(s, "AUTO_RECON")) else "N"
             s["AUTO_PUSH_AX"] = "Y" if st.checkbox(
                 "Move Korber GRN Done straight to AX GRN Pending",
-                gsheets.setting_bool(s, "AUTO_PUSH_AX")) else "N"
+                db.setting_bool(s, "AUTO_PUSH_AX")) else "N"
             s["AUTO_EMAIL"] = "Y" if st.checkbox(
                 "Generate the mismatch email automatically",
-                gsheets.setting_bool(s, "AUTO_EMAIL")) else "N"
+                db.setting_bool(s, "AUTO_EMAIL")) else "N"
             if st.form_submit_button("Save", type="primary"):
-                gsheets.save_settings(s)
+                db.save_settings(s)
                 st.success("Saved.")
 
         st.markdown("###### Inventory merge rule")
@@ -869,51 +853,8 @@ if page == "Setup":
                    "Rows absent from the uploaded report remain stored.")
 
     with t_api, st.container(border=True, key="settings_t_api"):
-        ui.section("API usage & cache", "Inspect request usage and configure refresh limits.")
-        st.markdown("###### Google API usage")
-        st.caption("The Sheets API allows about 60 requests per minute. The app "
-                   "tracks that, waits when the limit is close, and retries quota "
-                   "and server errors with exponential backoff.")
-
-        stt = gsheets.api_stats()
-        a, b, c, d = st.columns(4)
-        used = stt["last_minute"]
-        kpi(a, f'{used}/{stt["limit"]}', "Calls in the last minute",
-            DANGER if used > stt["limit"] * .8 else ACCENT,
-            f'{stt["headroom"]} remaining')
-        kpi(b, stt["calls"], "Calls this session",
-            note=f'last at {stt["last_call"] or "—"}')
-        kpi(c, stt["retries"], "Retries", WARN if stt["retries"] else INK,
-            f'{stt["throttled"]} throttled')
-        kpi(d, stt["errors"], "Errors", DANGER if stt["errors"] else OK)
-
-        if stt["last_error"]:
-            st.error(f"Last error — {stt['last_error']}")
-
-        with st.form("api_form"):
-            a, b = st.columns(2)
-            rate = a.number_input(
-                "Rate limit — calls per minute",
-                value=gsheets.setting_float(s, "API_RATE_LIMIT", 55),
-                min_value=10.0, max_value=60.0, step=5.0)
-            ttl = b.number_input(
-                "Cache lifetime — seconds",
-                value=gsheets.setting_float(s, "CACHE_TTL", 90),
-                min_value=10.0, max_value=600.0, step=10.0)
-            if st.form_submit_button("Save", type="primary"):
-                s["API_RATE_LIMIT"] = str(int(rate))
-                s["CACHE_TTL"] = str(int(ttl))
-                gsheets.save_settings(s)
-                gsheets.apply_api_settings(s)
-                st.success("Saved.")
-
-        c1, c2 = st.columns(2)
-        if c1.button("Clear cache"):
-            gsheets.refresh()
-            st.success("Cache cleared.")
-        if c2.button("Reset counters"):
-            gsheets.api_reset_stats()
-            st.rerun()
+        ui.section("D1 API & usage", "Database requests use the authenticated Worker API.")
+        st.info("View row usage, requests and errors in Cloudflare Metrics. Refresh reads current D1 records; no shared table cache is used.")
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1102,7 +1043,7 @@ elif page == "ASN Upload":
                            "ASN data can still be imported; attachments are optional.")
 
             # ── block duplicate ASN uploads ──
-            existing_summary = gsheets.get_df("ASN_SUMMARY")
+            existing_summary = db.get_df("ASN_SUMMARY")
             existing_asns = set(existing_summary["ASN NO"].astype(str)) \
                 if not existing_summary.empty else set()
             dup_asns = sorted(set(all_asns) & existing_asns)
@@ -1170,9 +1111,9 @@ elif page == "ASN Upload":
                 det = pd.DataFrame(det_rows).reindex(
                     columns=schema.ASN_DETAIL_HEADERS).fillna("")
 
-                with st.spinner("Writing to the Google Sheet..."):
+                with st.spinner("Saving ASN records..."), db.transaction():
                     if "ASN_DETAIL" in targets and not det.empty:
-                        a, u = gsheets.upsert("ASN_DETAIL", det.to_dict("records"))
+                        a, u = db.upsert("ASN_DETAIL", det.to_dict("records"))
                         st.success(f"ASN_DETAIL - {a} added, {u} updated")
 
                     if "ASN_SUMMARY" in targets and not det.empty:
@@ -1180,7 +1121,7 @@ elif page == "ASN Upload":
                         # An ASN that has already been reconciled keeps its status;
                         # only newly seen ASNs start at NEW, otherwise re-uploading
                         # a document would reset a completed GRN back to the start.
-                        known = gsheets.get_df("ASN_SUMMARY")
+                        known = db.get_df("ASN_SUMMARY")
                         seen = set(known["ASN NO"].astype(str)) if not known.empty else set()
                         fresh = ~summ["ASN NO"].astype(str).isin(seen)
                         summ.loc[fresh, "AX GRN"] = schema.AX_NA
@@ -1188,7 +1129,7 @@ elif page == "ASN Upload":
                         summ.loc[fresh, "STATUS"] = schema.S_AWAITING_INVENTORY
                         for col in ("AX GRN", "OVERALL", "STATUS", "KORBER GRN"):
                             summ.loc[~fresh, col] = ""      # blank leaves the sheet value
-                        a, u = gsheets.upsert("ASN_SUMMARY", summ.to_dict("records"))
+                        a, u = db.upsert("ASN_SUMMARY", summ.to_dict("records"))
                         st.success(f"ASN_SUMMARY - {a} added, {u} updated")
                         if (~fresh).any():
                             st.caption(f"{int((~fresh).sum())} ASN(s) already existed - "
@@ -1225,7 +1166,7 @@ elif page == "ASN Upload":
                                 except Exception as e:
                                     failed.append(f"{f.name}: {e}")
                         if up_rows:
-                            gsheets.upsert("ATTACHMENTS", up_rows)
+                            db.upsert("ATTACHMENTS", up_rows)
                             st.success(f"📎 {len(up_rows)} attachment(s) uploaded "
                                        "to Cloudflare R2 and linked.")
                         if failed:
@@ -1235,7 +1176,7 @@ elif page == "ASN Upload":
                 SS["parsed_asn"] = {}
                 st.info("Next: upload the Korber inventory - reconciliation runs "
                         "automatically from there.")
-                ui.celebrate(f"{total_rows} line(s) saved to Google Sheets",
+                ui.celebrate(f"{total_rows} line(s) saved",
                             f"{', '.join(targets)}")
 
             if cB.button("Clear"):
@@ -1250,10 +1191,10 @@ elif page == "Inventory":
     hero("Inventory & reconciliation",
          "Upload a report to update inventory and compare open ASNs.", "")
 
-    s = gsheets.settings_dict()
-    auto_recon = gsheets.setting_bool(s, "AUTO_RECON")
-    auto_push = gsheets.setting_bool(s, "AUTO_PUSH_AX")
-    auto_mail = gsheets.setting_bool(s, "AUTO_EMAIL")
+    s = db.settings_dict()
+    auto_recon = db.setting_bool(s, "AUTO_RECON")
+    auto_push = db.setting_bool(s, "AUTO_PUSH_AX")
+    auto_mail = db.setting_bool(s, "AUTO_EMAIL")
 
     with st.expander("How inventory updates work"):
       st.caption(
@@ -1350,34 +1291,35 @@ elif page == "Inventory":
                 SS["inv_df"] = df
                 SS["inv_note"] = f"{note} · {now_str()}"
 
-                with st.spinner("Merging inventory..."):
-                    merge = pipeline.merge_inventory(df)
-                SS["inventory_import"] = {
-                    "file": f.name, "sheet": sheet, "at": now_str(), **merge
-                }
-                st.success(
-                    f"Inventory merged - {merge['uploaded']} row(s) read: "
-                    f"{merge['added']} new pallet/item/lot row(s) added, "
-                    f"{merge['updated']} row(s) had a changed Actual Qty "
-                    f"and were updated, {merge['unchanged']} row(s) were "
-                    f"already up to date and left untouched. "
-                    f"{merge['total']} rows held in total.")
+                with db.transaction():
+                    with st.spinner("Merging inventory..."):
+                        merge = pipeline.merge_inventory(df)
+                    SS["inventory_import"] = {
+                        "file": f.name, "sheet": sheet, "at": now_str(), **merge
+                    }
+                    st.success(
+                        f"Inventory merged - {merge['uploaded']} row(s) read: "
+                        f"{merge['added']} new pallet/item/lot row(s) added, "
+                        f"{merge['updated']} row(s) had a changed Actual Qty "
+                        f"and were updated, {merge['unchanged']} row(s) were "
+                        f"already up to date and left untouched. "
+                        f"{merge['total']} rows held in total.")
 
-                if auto_recon:
-                    with st.spinner("Reconciling..."):
-                        full = pipeline.from_sheet_rows(gsheets.get_df("INVENTORY"))
-                        res = pipeline.auto_reconcile(
-                            full, cfg_recon(),
-                            user=SS["user"] or "auto",
-                            note=note, push_ax=auto_push,
-                            make_email=auto_mail, settings=s)
-                    SS["auto"] = res
-                    if res.get("email"):
-                        SS["email"] = res["email"]
-                else:
-                    SS["auto"] = None
-                    st.info("Automatic reconciliation is switched off. Run it from "
-                            "the Reconciliation page.")
+                    if auto_recon:
+                        with st.spinner("Reconciling..."):
+                            full = pipeline.from_sheet_rows(db.get_df("INVENTORY"))
+                            res = pipeline.auto_reconcile(
+                                full, cfg_recon(),
+                                user=SS["user"] or "auto",
+                                note=note, push_ax=auto_push,
+                                make_email=auto_mail, settings=s)
+                        SS["auto"] = res
+                        if res.get("email"):
+                            SS["email"] = res["email"]
+                    else:
+                        SS["auto"] = None
+                        st.info("Automatic reconciliation is switched off. Run it from "
+                                "the Reconciliation page.")
                 st.rerun()
 
     with st.expander("Check stored inventory without saving"):
@@ -1387,8 +1329,8 @@ elif page == "Inventory":
         if st.button("Compare without saving", key="inventory_readonly_compare"):
             with st.spinner("Calculating comparison preview..."):
                 SS["inventory_comparison_preview"] = pipeline.preview_reconcile(
-                    pipeline.from_sheet_rows(gsheets.get_df("INVENTORY")), cfg_recon(),
-                    gsheets.get_df("ASN_DETAIL"), gsheets.get_df("ASN_SUMMARY"),
+                    pipeline.from_sheet_rows(db.get_df("INVENTORY")), cfg_recon(),
+                    db.get_df("ASN_DETAIL"), db.get_df("ASN_SUMMARY"),
                     note="Read-only preview against stored inventory")
         if SS.get("inventory_comparison_preview") and st.button("Dismiss comparison preview"):
             SS.pop("inventory_comparison_preview", None)
@@ -1518,7 +1460,7 @@ elif page == "Inventory":
 
     st.markdown("---")
     st.markdown("##### Inventory currently held")
-    inv_sheet = gsheets.get_df("INVENTORY")
+    inv_sheet = db.get_df("INVENTORY")
     if inv_sheet.empty:
         st.info("No inventory stored yet.")
     else:
@@ -1539,7 +1481,7 @@ elif page == "Reconciliation":
          "Re-run the match manually — normally this happens on inventory upload",
          "⇄")
 
-    det_all = gsheets.get_df("ASN_DETAIL")
+    det_all = db.get_df("ASN_DETAIL")
     if det_all.empty:
         ui.empty("⇄", "No ASN lines to reconcile",
                  "Upload an ASN document first.")
@@ -1560,7 +1502,7 @@ elif page == "Reconciliation":
                        ["Stored INVENTORY sheet", "The file uploaded in this session"],
                        horizontal=True)
         if src.startswith("Stored"):
-            inv = pipeline.from_sheet_rows(gsheets.get_df("INVENTORY"))
+            inv = pipeline.from_sheet_rows(db.get_df("INVENTORY"))
             note = f"INVENTORY sheet · {len(inv)} rows"
             if inv.empty:
                 st.warning("The INVENTORY sheet is empty.")
@@ -1573,7 +1515,7 @@ elif page == "Reconciliation":
                 st.stop()
         st.caption(note)
 
-        summ_all = gsheets.get_df("ASN_SUMMARY")
+        summ_all = db.get_df("ASN_SUMMARY")
         done = set(summ_all.loc[summ_all["OVERALL"] == schema.S_COMPLETE, "ASN NO"]) \
             if not summ_all.empty else set()
         asn_opts = sorted({clean(a) for a in det_all["ASN NO"] if clean(a)})
@@ -1663,8 +1605,8 @@ elif page == "Reconciliation":
 elif page == "ASN Register":
     hero("ASN Register", "Summary and line details — filter, inspect, export", "☰")
 
-    summ = gsheets.get_df("ASN_SUMMARY")
-    det = gsheets.get_df("ASN_DETAIL")
+    summ = db.get_df("ASN_SUMMARY")
+    det = db.get_df("ASN_DETAIL")
     if summ.empty:
         ui.empty("☰", "No ASN records yet",
                  "Start from the ASN Upload page.")
@@ -1766,7 +1708,7 @@ elif page == "ASN Register":
                 if st.button("Delete", disabled=t.strip().upper() != "DELETE"):
                     res = {}
                     for k in ("ASN_SUMMARY", "ASN_DETAIL", "DISCREPANCY", "AX_GRN"):
-                        res[k] = gsheets.delete_where(k, "ASN NO", [selected_asn])
+                        res[k] = db.delete_where(k, "ASN NO", [selected_asn])
                     st.success("Deleted — " +
                                ", ".join(f"{k}: {n}" for k, n in res.items()))
                     st.rerun()
@@ -1818,7 +1760,7 @@ elif page == "Search":
             targets.append(adv_sheet)
 
         for key in targets:
-            df = gsheets.get_df(key)
+            df = db.get_df(key)
             if df.empty:
                 continue
             v = df
@@ -1911,8 +1853,8 @@ elif page == "Pending List":
                 "Files are from different releases", "danger")
         st.stop()
 
-    pend = gsheets.get_df("PENDING")
-    summ = gsheets.get_df("ASN_SUMMARY")
+    pend = db.get_df("PENDING")
+    summ = db.get_df("ASN_SUMMARY")
     asn_opts = sorted({clean(a) for a in summ.loc[
         summ["OVERALL"] != schema.S_COMPLETE, "ASN NO"
     ] if clean(a)}) \
@@ -2115,7 +2057,7 @@ elif page == "Pending List":
 elif page == "Discrepancies":
     hero("Discrepancies", "Everything that did not tally, summarised and by line", "!")
 
-    disc = gsheets.get_df("DISCREPANCY")
+    disc = db.get_df("DISCREPANCY")
     if disc.empty:
         ui.empty("✓", "No discrepancies on record",
                  "Every reconciled line has tallied against the inventory.")
@@ -2191,7 +2133,7 @@ elif page == "Discrepancies":
                 ), key="review_discrepancy",
             )
             issue = v.loc[v["DISC ID"].astype(str).eq(selected_disc)].iloc[0]
-            details = gsheets.get_df("ASN_DETAIL")
+            details = db.get_df("ASN_DETAIL")
             current_line = details.loc[
                 details["ASN NO"].astype(str).eq(str(issue["ASN NO"]))
                 & details["HU ID"].astype(str).eq(str(issue["HU ID"]))
@@ -2271,13 +2213,13 @@ elif page == "Discrepancies":
             note = st.text_input("Closure reason")
             if st.button("Record manual closure", disabled=not (ids and note.strip())):
                 require_receiving_access()
-                full = gsheets.get_df("DISCREPANCY")
+                full = db.get_df("DISCREPANCY")
                 m = full["DISC ID"].isin(ids)
                 full.loc[m, "STATUS"] = schema.D_CLOSED
                 full.loc[m, "ACTION BY"] = SS["user"] or "unknown"
                 full.loc[m, "CLOSED AT"] = now_str()
                 full.loc[m, "NOTE"] = note
-                gsheets.overwrite("DISCREPANCY", full)
+                db.overwrite("DISCREPANCY", full)
                 st.success(f"{len(ids)} closed.")
                 st.rerun()
 
@@ -2304,8 +2246,8 @@ elif page == "Attachments":
                     st.rerun()
         st.stop()
 
-    att = gsheets.get_df("ATTACHMENTS")
-    summ = gsheets.get_df("ASN_SUMMARY")
+    att = db.get_df("ATTACHMENTS")
+    summ = db.get_df("ASN_SUMMARY")
 
     # ── ASNs with no attachment at all — add one right here ──
     att_asns = set(att["ASN NO"].astype(str).map(clean)) if not att.empty else set()
@@ -2379,7 +2321,7 @@ elif page == "Attachments":
                             "UPLOADED AT": ts, "UPLOADED BY": user, "NOTE": "",
                         })
                 if up_rows:
-                    gsheets.upsert("ATTACHMENTS", up_rows)
+                    db.upsert("ATTACHMENTS", up_rows)
                     ui.celebrate(f"{len(up_rows)} attachment link(s) added",
                                 f"{len(pick_files)} file(s) × {len(pick_asns)} ASN(s)")
                 if failed:
@@ -2458,9 +2400,9 @@ elif page == "Attachments":
                                 storage.delete(storage.url_to_key(r["FILE URL"]))
                             except Exception:
                                 pass
-                            full = gsheets.get_df("ATTACHMENTS")
+                            full = db.get_df("ATTACHMENTS")
                             full = full[full["ATTACH ID"] != r["ATTACH ID"]]
-                            gsheets.overwrite("ATTACHMENTS", full)
+                            db.overwrite("ATTACHMENTS", full)
                             st.rerun()
         if len(view) > 60:
             st.caption(f"Showing the first 60 of {len(view)} — narrow your search to see more.")
@@ -2473,11 +2415,11 @@ elif page == "Email":
     hero("Discrepancy email", "Prepare and review a draft for your mail client.", "")
     st.caption("Generating a draft does not send email. Save to EMAIL_LOG records a copy in the system.")
 
-    disc = gsheets.get_df("DISCREPANCY")
-    summ = gsheets.get_df("ASN_SUMMARY")
-    s = gsheets.settings_dict()
+    disc = db.get_df("DISCREPANCY")
+    summ = db.get_df("ASN_SUMMARY")
+    s = db.settings_dict()
 
-    log = gsheets.get_df("EMAIL_LOG")
+    log = db.get_df("EMAIL_LOG")
     if not log.empty:
         with st.expander(f"Previously generated emails ({len(log)})"):
             show(pick(log, ["EMAIL ID", "GENERATED AT", "GENERATED BY", "ASN LIST",
@@ -2556,7 +2498,7 @@ elif page == "Email":
                                file_name=f"discrepancy_email_{date.today():%Y%m%d}.md",
                                mime="text/markdown")
             if c2.button("Save to EMAIL_LOG"):
-                gsheets.append_rows("EMAIL_LOG", [[
+                db.append_rows("EMAIL_LOG", [[
                     uuid.uuid4().hex[:10].upper(), now_str(), SS["user"] or "unknown",
                     ", ".join(E["asns"][:20]), E["subject"], E.get("to", ""),
                     E.get("cc", ""), E["md"][:45000]]])
@@ -2572,13 +2514,13 @@ elif page == "AX GRN":
 
     # ── attachments — quick pointer to the dedicated page ──
     if storage.enabled():
-        att_all = gsheets.get_df("ATTACHMENTS")
+        att_all = db.get_df("ATTACHMENTS")
         n_att = len(att_all)
         st.caption(f"📎 Looking for a photo or scanned document? "
                    f"{n_att} file(s) are on the **Attachments** page "
                    "(Review group) — searchable by ASN No or Invoice Number.")
 
-    ax = gsheets.get_df("AX_GRN")
+    ax = db.get_df("AX_GRN")
     if ax.empty:
         ui.empty("✓", "The AX queue is empty",
                  "ASNs arrive here automatically once every line tallies "
@@ -2599,7 +2541,7 @@ elif page == "AX GRN":
     else:
         with queue_col:
             remarks = pipeline.pending_remarks()
-            att_all = gsheets.get_df("ATTACHMENTS") if storage.enabled() else pd.DataFrame()
+            att_all = db.get_df("ATTACHMENTS") if storage.enabled() else pd.DataFrame()
             att_counts = ({} if att_all.empty else
                           att_all.groupby(att_all["ASN NO"].astype(str).map(clean))
                                  .size().to_dict())
@@ -2738,66 +2680,12 @@ elif page == "AX GRN":
 
             if st.button("Record AX completion", type="primary",
                          disabled=not (sel and ax_no.strip() and ax_confirm and SS["user"])):
-                # Validate current Korber state before completing AX.
-                latest_summary = gsheets.get_df("ASN_SUMMARY")
-                blocked_asns = []
-
-                for selected_asn in sel:
-                    current = latest_summary[
-                        latest_summary["ASN NO"].astype(str) == str(selected_asn)
-                    ]
-                    queued = ax[
-                        ax["ASN NO"].astype(str) == str(selected_asn)
-                    ]
-
-                    korber_done = (
-                        not current.empty
-                        and clean(current.iloc[0].get("KORBER GRN")) == schema.K_DONE
-                    )
-
-                    approved_override = (
-                        not queued.empty
-                        and clean(queued.iloc[0].get("OVERRIDE")).upper() == "Y"
-                        and bool(clean(queued.iloc[0].get("OVERRIDE REASON")))
-                        and bool(clean(queued.iloc[0].get("REMARK")))
-                    )
-
-                    if not korber_done and not approved_override:
-                        blocked_asns.append(str(selected_asn))
-
-                if blocked_asns:
-                    st.error(
-                        "AX completion blocked. Resolve the Korber discrepancy "
-                        "or record an approved override first: "
-                        + ", ".join(blocked_asns)
-                    )
+                require_receiving_access()
+                try:
+                    pipeline.record_ax_completion(sel, ax_no, str(ax_dt), SS["user"])
+                except ValueError as error:
+                    st.error(str(error))
                     st.stop()
-                ts, user = now_str(), SS["user"] or "unknown"
-                m = ax["ASN NO"].astype(str).isin(sel)
-                ax.loc[m, "AX GRN"] = schema.AX_DONE
-                ax.loc[m, "AX GRN NO"] = ax_no
-                ax.loc[m, "AX GRN DATE"] = str(ax_dt)
-                ax.loc[m, "AX GRN BY"] = user
-                ax.loc[m, "OVERALL"] = schema.S_COMPLETE
-                gsheets.overwrite("AX_GRN", ax)
-
-                summ = gsheets.get_df("ASN_SUMMARY")
-                ms = summ["ASN NO"].astype(str).isin(sel)
-                summ.loc[ms, "AX GRN"] = schema.AX_DONE
-                summ.loc[ms, "AX GRN NO"] = ax_no
-                summ.loc[ms, "AX GRN DATE"] = str(ax_dt)
-                summ.loc[ms, "AX GRN BY"] = user
-                summ.loc[ms, "OVERALL"] = schema.S_COMPLETE
-                summ.loc[ms, "STATUS"] = schema.S_COMPLETE
-                gsheets.overwrite("ASN_SUMMARY", summ)
-
-                det = gsheets.get_df("ASN_DETAIL")
-                md = det["ASN NO"].astype(str).isin(sel)
-                det.loc[md, "AX GRN"] = schema.AX_DONE
-                det.loc[md, "REMARK"] = f"AX GRN done {ts}"
-                gsheets.overwrite("ASN_DETAIL", det)
-
-                pipeline.clear_stage(sel, schema.STAGE_AX, user)
 
                 st.success(f"{len(sel)} ASN(s) are now fully complete.")
                 ui.celebrate(f"{len(sel)} ASN(s) completed", "Fully reconciled and posted to AX")
@@ -2815,7 +2703,7 @@ elif page == "AX GRN":
             blocked = []
             summ_all = pd.DataFrame()
         else:
-            summ_all = gsheets.get_df("ASN_SUMMARY")
+            summ_all = db.get_df("ASN_SUMMARY")
         already = set(ax["ASN NO"].astype(str)) if not ax.empty else set()
         if not summ_all.empty:
             m = ((summ_all["OVERALL"] != schema.S_COMPLETE)
@@ -2825,7 +2713,7 @@ elif page == "AX GRN":
         if not blocked:
             st.caption("No additional receipts are eligible for a variance override.")
         else:
-            disc_all = gsheets.get_df("DISCREPANCY")
+            disc_all = db.get_df("DISCREPANCY")
             open_counts = {}
             if not disc_all.empty:
                 o = disc_all[disc_all["STATUS"].astype(str).str.upper() == schema.D_OPEN]
@@ -2912,8 +2800,8 @@ elif page == "AX GRN":
 #  DASHBOARD
 # ═══════════════════════════════════════════════════════════════════
 elif page == "Dashboard":
-    summ = gsheets.get_df("ASN_SUMMARY")
-    log = gsheets.get_df("RECON_LOG")
+    summ = db.get_df("ASN_SUMMARY")
+    log = db.get_df("RECON_LOG")
 
     last = clean(log["RUN AT"].iloc[-1]) if not log.empty else "not yet run"
     heading, actions = st.columns([1.5, 1])
@@ -3047,7 +2935,7 @@ elif page == "Dashboard":
     if not holds.empty:
         st.caption(f"⚠ {len(holds)} open hold(s) in the pending register — "
                    "see the Pending List page.")
-    ax_all = gsheets.get_df("AX_GRN")
+    ax_all = db.get_df("AX_GRN")
     overridden = (ax_all[(ax_all["OVERRIDE"] == "Y") & (ax_all["AX GRN"] != schema.AX_DONE)]
                  if not ax_all.empty and "OVERRIDE" in ax_all.columns else pd.DataFrame())
     if not overridden.empty:
@@ -3095,7 +2983,7 @@ elif page == "Data Manager":
     with st.container(border=True, key="data_manager_source"):
         ui.section("Select a data source", "Inspect stored records before enabling direct editing.")
         key = st.selectbox("Sheet", list(schema.SHEETS), key="data_manager_sheet")
-        df = gsheets.get_df(key)
+        df = db.get_df(key)
         ui.stats([
             {"value": len(df), "label": "Stored rows"},
             {"value": len(schema.SHEETS[key]["headers"]), "label": "Columns", "tone": "info"},
@@ -3114,7 +3002,7 @@ elif page == "Data Manager":
             ed = st.data_editor(df, num_rows="dynamic", width="stretch",
                                height=520, key=f"ed_{key}")
             if st.button("Save sheet changes", type="primary", key="data_manager_save"):
-                gsheets.overwrite(key, ed)
+                db.overwrite(key, ed)
                 st.success("Saved.")
                 st.rerun()
         else:
@@ -3146,8 +3034,8 @@ elif page == "Maintenance":
         st.caption("Removes the summary, line details, discrepancies, AX GRN entry "
                    "for the selected ASNs. This cannot be undone.")
 
-        summ = gsheets.get_df("ASN_SUMMARY")
-        det = gsheets.get_df("ASN_DETAIL")
+        summ = db.get_df("ASN_SUMMARY")
+        det = db.get_df("ASN_DETAIL")
         opts = sorted({clean(a) for a in summ["ASN NO"] if clean(a)}) \
             if not summ.empty else []
         if not opts and not det.empty:
@@ -3160,7 +3048,7 @@ elif page == "Maintenance":
             if sel:
                 counts = {}
                 for k, col in ASN_SHEETS.items():
-                    d = gsheets.get_df(k)
+                    d = db.get_df(k)
                     counts[k] = 0 if d.empty or col not in d.columns else int(
                         d[col].astype(str).str.strip().isin(sel).sum())
 
@@ -3189,7 +3077,7 @@ elif page == "Maintenance":
                              disabled=typed.strip().upper() != "DELETE"):
                     with st.spinner("Deleting..."):
                         if storage.enabled():
-                            att = gsheets.get_df("ATTACHMENTS")
+                            att = db.get_df("ATTACHMENTS")
                             if not att.empty:
                                 gone = att[att["ASN NO"].astype(str).isin(sel)]
                                 for u in gone["FILE URL"]:
@@ -3197,7 +3085,7 @@ elif page == "Maintenance":
                                         storage.delete(storage.url_to_key(u))
                                     except Exception:
                                         pass
-                        res = {k: gsheets.delete_where(k, col, sel)
+                        res = {k: db.delete_where(k, col, sel)
                                for k, col in ASN_SHEETS.items()}
                     st.success("Deleted — " +
                                ", ".join(f"{k}: {v}" for k, v in res.items()))
@@ -3207,10 +3095,10 @@ elif page == "Maintenance":
         ui.section("Clear one sheet", "Review the selected sheet and its backup before clearing data rows.")
         st.caption("Removes every data row and keeps the header. The sheet itself "
                    "stays in place.")
-        show(gsheets.sheet_status())
+        show(db.sheet_status())
 
         k = st.selectbox("Sheet", list(schema.SHEETS), key="clr_sheet")
-        cur = gsheets.get_df(k)
+        cur = db.get_df(k)
         st.caption(f"{len(cur)} rows at the moment.")
 
         st.download_button(
@@ -3220,7 +3108,7 @@ elif page == "Maintenance":
 
         typed2 = st.text_input(f"Type {k} to confirm", key="clr_confirm")
         if st.button("Clear", disabled=typed2.strip() != k, type="primary"):
-            n = gsheets.clear_sheet(k)
+            n = db.clear_sheet(k)
             st.success(f"{k} — {n} rows cleared.")
             st.rerun()
 
@@ -3252,7 +3140,7 @@ elif page == "Maintenance":
         rows_now = {}
         for k in targets:
             try:
-                rows_now[k] = len(gsheets.get_df(k))
+                rows_now[k] = len(db.get_df(k))
             except Exception:
                 rows_now[k] = 0
         st.markdown(f"**{len(targets)} sheet(s) · {sum(rows_now.values())} rows** "
@@ -3261,7 +3149,7 @@ elif page == "Maintenance":
 
         if st.button("Build a backup file", key="mk_backup"):
             SS["backup"] = reporting.build_excel(
-                {k[:31]: gsheets.get_df(k) for k in targets})
+                {k[:31]: db.get_df(k) for k in targets})
         if SS.get("backup"):
             st.download_button(
                 "Download the backup", SS["backup"],
@@ -3274,16 +3162,16 @@ elif page == "Maintenance":
         ack = st.checkbox("I understand this data cannot be recovered.",
                           key="reset_ack")
 
-        good_pin = pin2 == str(gsheets.settings_dict().get("ADMIN_PIN", "1234"))
+        good_pin = pin2 == str(db.settings_dict().get("ADMIN_PIN", "1234"))
         ready = bool(targets) and good_pin and typed3.strip().upper() == "RESET" and ack
         if pin2 and not good_pin:
             st.warning("Wrong PIN.")
 
         if st.button("Reset the database", type="primary", disabled=not ready):
             with st.spinner("Resetting..."):
-                res = gsheets.reset_database(targets)
+                res = db.reset_database(targets)
                 if "SETTINGS" in targets or "USER-M" in targets:
-                    gsheets.ensure_all()
+                    db.ensure_all()
             st.success("Reset — " + ", ".join(f"{k}: {v}" for k, v in res.items()))
             SS["auto"] = SS["recon"] = SS["email"] = None
             SS["parsed_asn"] = {}

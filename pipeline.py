@@ -19,7 +19,7 @@ import uuid
 
 import pandas as pd
 
-import gsheets
+import data_store as db
 import matching
 import reporting
 import schema
@@ -83,6 +83,7 @@ def from_sheet_rows(raw: pd.DataFrame) -> pd.DataFrame:
     })
 
 
+@db.transactional
 def merge_inventory(inv: pd.DataFrame, snapshot: str = "") -> dict:
     """
     Merge an uploaded inventory file into the INVENTORY sheet, keyed by
@@ -101,7 +102,7 @@ def merge_inventory(inv: pd.DataFrame, snapshot: str = "") -> dict:
     rows = to_sheet_rows(inv, snapshot)
     if rows.empty:
         return {"uploaded": 0, "added": 0, "updated": 0, "unchanged": 0,
-                "total": len(gsheets.get_df("INVENTORY"))}
+                "total": len(db.get_df("INVENTORY"))}
 
     def key_of(pallet, item, lot) -> str:
         return "|".join(str(x or "").strip().upper() for x in (pallet, item, lot))
@@ -111,7 +112,7 @@ def merge_inventory(inv: pd.DataFrame, snapshot: str = "") -> dict:
                      for _, r in rows.iterrows()]
     rows = rows[rows["_KEY"].str.strip("|") != ""]
 
-    cur = gsheets.get_df("INVENTORY")
+    cur = db.get_df("INVENTORY")
     added = updated = unchanged = 0
 
     if cur.empty:
@@ -146,7 +147,7 @@ def merge_inventory(inv: pd.DataFrame, snapshot: str = "") -> dict:
              rows_to_apply.drop(columns="_KEY").reindex(columns=schema.INVENTORY_HEADERS)],
             ignore_index=True)
 
-    gsheets.overwrite("INVENTORY", out)
+    db.overwrite("INVENTORY", out)
 
     return {"uploaded": len(rows), "added": added, "updated": updated,
             "unchanged": unchanged, "total": len(out)}
@@ -240,6 +241,7 @@ def preview_reconcile(inv: pd.DataFrame, cfg: dict, detail_all: pd.DataFrame,
     return result
 
 
+@db.transactional
 def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
                    asns: list[str] | None = None, note: str = "",
                    push_ax: bool = True, make_email: bool = True,
@@ -257,9 +259,9 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
       7. build the mismatch email
       8. append a RECON_LOG entry
     """
-    settings = settings or gsheets.settings_dict()
-    summary_all = gsheets.get_df("ASN_SUMMARY")
-    result = preview_reconcile(inv, cfg, gsheets.get_df("ASN_DETAIL"),
+    settings = settings or db.settings_dict()
+    summary_all = db.get_df("ASN_SUMMARY")
+    result = preview_reconcile(inv, cfg, db.get_df("ASN_DETAIL"),
                                summary_all, asns, note)
     if result["skipped"]:
         return result
@@ -271,7 +273,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
     rows = upd.to_dict("records")
     if not extra.empty:
         rows += extra.to_dict("records")
-    gsheets.upsert("ASN_DETAIL", rows)
+    db.upsert("ASN_DETAIL", rows)
 
     # 3 ── ASN_SUMMARY
     keep = ["ASN NO", "TOTAL LINES", "TOTAL HU", "TOTAL QTY", "ITEM COUNT",
@@ -296,7 +298,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
             summary_all["OVERALL"] == schema.S_COMPLETE, "ASN NO"].astype(str))
         sm = sm[~sm["ASN NO"].astype(str).isin(complete)]
     if not sm.empty:
-        gsheets.upsert("ASN_SUMMARY", sm.to_dict("records"))
+        db.upsert("ASN_SUMMARY", sm.to_dict("records"))
 
     # 4 ── AX GRN queue
     ax_pushed = []
@@ -308,7 +310,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
     )
 
     if not_ready:
-        queued_ax = gsheets.get_df("AX_GRN")
+        queued_ax = db.get_df("AX_GRN")
 
         if not queued_ax.empty:
             withdraw = queued_ax.apply(
@@ -325,7 +327,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
             ].astype(str).tolist()
 
             if withdrawn_asns:
-                gsheets.overwrite(
+                db.overwrite(
                     "AX_GRN", queued_ax.loc[~withdraw].copy()
                 )
                 clear_stage(withdrawn_asns, schema.STAGE_AX, user)
@@ -342,7 +344,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
             "REMARK": "Auto-pushed on inventory upload",
         } for _, r in ready.iterrows() if str(r["ASN NO"]) not in posted]
         if ax_rows:
-            gsheets.upsert("AX_GRN", ax_rows)
+            db.upsert("AX_GRN", ax_rows)
             ax_pushed = [r["ASN NO"] for r in ax_rows]
 
     # 5 ── auto-resolve discrepancies that now tally
@@ -382,7 +384,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
     # 6 ── outstanding discrepancies
     disc = matching.discrepancy_rows(upd, extra, rid)
     if not disc.empty:
-        gsheets.upsert("DISCREPANCY", disc.to_dict("records"))
+        db.upsert("DISCREPANCY", disc.to_dict("records"))
 
     # 7 ── mismatch email
     email = None
@@ -390,7 +392,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
         email = build_mismatch_email(summ, disc, settings, user, rid, note)
 
     # 8 ── log
-    gsheets.append_rows("RECON_LOG", [[
+    db.append_rows("RECON_LOG", [[
         rid, ts, user, len(asns), ", ".join(asns[:20]),
         stats["inventory_rows"], stats["lines"], stats["matched"],
         stats["missing"], stats["mismatch"], stats["extra"],
@@ -407,7 +409,7 @@ def auto_reconcile(inv: pd.DataFrame, cfg: dict, user: str = "auto",
 
 def _ax_completed() -> set:
     """ASNs already posted in AX - they must not be re-queued as pending."""
-    ax = gsheets.get_df("AX_GRN")
+    ax = db.get_df("AX_GRN")
     if ax.empty:
         return set()
     return set(ax.loc[ax["AX GRN"] == schema.AX_DONE, "ASN NO"].astype(str))
@@ -419,7 +421,7 @@ def _auto_resolve(detail: pd.DataFrame, rid: str, ts: str) -> list[str]:
     previously mismatched HU clear itself once a corrected inventory file is
     uploaded.
     """
-    disc = gsheets.get_df("DISCREPANCY")
+    disc = db.get_df("DISCREPANCY")
     if disc.empty:
         return []
 
@@ -440,7 +442,7 @@ def _auto_resolve(detail: pd.DataFrame, rid: str, ts: str) -> list[str]:
     disc.loc[hit, "ACTION BY"] = "auto"
     disc.loc[hit, "CLOSED AT"] = ts
     disc.loc[hit, "NOTE"] = f"Resolved automatically on inventory upload ({rid})"
-    gsheets.overwrite("DISCREPANCY", disc)
+    db.overwrite("DISCREPANCY", disc)
     return ids
 
 
@@ -468,7 +470,7 @@ def build_mismatch_email(summary: pd.DataFrame, disc: pd.DataFrame,
         auto=True)
 
     eid = uuid.uuid4().hex[:10].upper()
-    gsheets.append_rows("EMAIL_LOG", [[
+    db.append_rows("EMAIL_LOG", [[
         eid, now_str(), user, ", ".join(asns[:20]), subject,
         settings.get("EMAIL_TO", ""), settings.get("EMAIL_CC", ""),
         md[:45000],
@@ -485,7 +487,7 @@ def build_mismatch_email(summary: pd.DataFrame, disc: pd.DataFrame,
 # ═══════════════════════════════════════════════════════════════════
 def pending_enabled() -> bool:
     """False when the deployed schema.py has no PENDING sheet yet."""
-    return gsheets.has_sheet("PENDING") and hasattr(schema, "PENDING_HEADERS")
+    return db.has_sheet("PENDING") and hasattr(schema, "PENDING_HEADERS")
 
 
 def pending_id(asn: str, stage: str) -> str:
@@ -511,6 +513,7 @@ def auto_reason(row) -> str:
     return "; ".join(bits)
 
 
+@db.transactional
 def sync_pending(opens: list[dict], clears: list[str], user: str = "auto") -> dict:
     """
     Apply a batch of pending changes in a single write.
@@ -523,7 +526,7 @@ def sync_pending(opens: list[dict], clears: list[str], user: str = "auto") -> di
         return {"opened": 0, "cleared": 0}
 
     ts = now_str()
-    df = gsheets.get_df("PENDING")
+    df = db.get_df("PENDING")
     cur: dict[str, dict] = {}
     if not df.empty:
         for _, r in df.iterrows():
@@ -560,7 +563,7 @@ def sync_pending(opens: list[dict], clears: list[str], user: str = "auto") -> di
             row["CLEARED BY"] = user
             cleared += 1
 
-    gsheets.overwrite("PENDING", pd.DataFrame(list(cur.values())))
+    db.overwrite("PENDING", pd.DataFrame(list(cur.values())))
     return {"opened": opened, "cleared": cleared}
 
 
@@ -577,14 +580,15 @@ def raise_pending(asn: str, stage: str, reason: str, remark: str = "",
     }], [], user or "unknown")
 
 
+@db.transactional
 def clear_pending(ids: list[str], user: str = "", note: str = "") -> dict:
     res = sync_pending([], list(ids), user or "unknown")
     if note:
-        df = gsheets.get_df("PENDING")
+        df = db.get_df("PENDING")
         if not df.empty:
             m = df["PENDING ID"].astype(str).isin([str(i) for i in ids])
             df.loc[m, "NOTE"] = note
-            gsheets.overwrite("PENDING", df)
+            db.overwrite("PENDING", df)
     return res
 
 
@@ -593,10 +597,47 @@ def clear_stage(asns: list[str], stage: str, user: str = "") -> dict:
     return sync_pending([], [pending_id(a, stage) for a in asns], user or "auto")
 
 
+@db.transactional
+def record_ax_completion(asns: list[str], reference: str, posting_date: str, user: str) -> int:
+    """Validate fresh receipt state and commit AX/details/summary/holds together."""
+    selected = {clean(a) for a in asns if clean(a)}
+    if not selected or not clean(reference) or not clean(user):
+        raise ValueError("Select receipts, an AX reference and an operator first.")
+    summary = db.get_df("ASN_SUMMARY")
+    ax = db.get_df("AX_GRN")
+    for asn in selected:
+        current = summary[summary["ASN NO"].astype(str).eq(asn)]
+        queued = ax[ax["ASN NO"].astype(str).eq(asn)]
+        if current.empty or queued.empty or clean(queued.iloc[0].get("AX GRN")) == schema.AX_DONE:
+            raise ValueError(f"{asn}: receipt is missing or AX completion is already recorded. Refresh the queue.")
+        approved = (clean(queued.iloc[0].get("OVERRIDE")).upper() == "Y"
+                    and clean(queued.iloc[0].get("OVERRIDE REASON"))
+                    and clean(queued.iloc[0].get("REMARK")))
+        if clean(current.iloc[0].get("KORBER GRN")) != schema.K_DONE and not approved:
+            raise ValueError(f"{asn}: resolve the Korber discrepancy or record an approved override first.")
+    ts = now_str()
+    for frame, key in [(ax, "AX_GRN"), (summary, "ASN_SUMMARY")]:
+        mask = frame["ASN NO"].astype(str).isin(selected)
+        for column, value in {"AX GRN": schema.AX_DONE, "AX GRN NO": clean(reference),
+                              "AX GRN DATE": str(posting_date), "AX GRN BY": user,
+                              "OVERALL": schema.S_COMPLETE}.items():
+            frame.loc[mask, column] = value
+        if key == "ASN_SUMMARY":
+            frame.loc[mask, "STATUS"] = schema.S_COMPLETE
+        db.overwrite(key, frame)
+    detail = db.get_df("ASN_DETAIL")
+    mask = detail["ASN NO"].astype(str).isin(selected)
+    detail.loc[mask, "AX GRN"] = schema.AX_DONE
+    detail.loc[mask, "REMARK"] = f"AX GRN done {ts}"
+    db.overwrite("ASN_DETAIL", detail)
+    clear_stage(list(selected), schema.STAGE_AX, user)
+    return len(selected)
+
+
 def open_pending(stage: str | None = None) -> pd.DataFrame:
     if not pending_enabled():
         return pd.DataFrame()
-    df = gsheets.get_df("PENDING")
+    df = db.get_df("PENDING")
     if df.empty:
         return df
     out = df[df["STATUS"].astype(str).str.upper() != schema.P_CLEARED]
@@ -623,6 +664,7 @@ def pending_remarks() -> dict[str, str]:
 # ═══════════════════════════════════════════════════════════════════
 #  send to AX despite a discrepancy
 # ═══════════════════════════════════════════════════════════════════
+@db.transactional
 def push_to_ax(asns: list[str], user: str, reason: str, remark: str,
                override: bool = True) -> dict:
     """
@@ -635,8 +677,8 @@ def push_to_ax(asns: list[str], user: str, reason: str, remark: str,
         return {"pushed": 0}
 
     ts = now_str()
-    summ = gsheets.get_df("ASN_SUMMARY")
-    disc = gsheets.get_df("DISCREPANCY")
+    summ = db.get_df("ASN_SUMMARY")
+    disc = db.get_df("DISCREPANCY")
     open_by_asn = {}
     if not disc.empty:
         o = disc[disc["STATUS"].astype(str).str.upper() == schema.D_OPEN]
@@ -670,14 +712,14 @@ def push_to_ax(asns: list[str], user: str, reason: str, remark: str,
                      f"line(s)") if override else "",
         })
 
-    gsheets.upsert("AX_GRN", ax_rows)
+    db.upsert("AX_GRN", ax_rows)
 
     if not summ.empty:
         m = summ["ASN NO"].astype(str).isin(asns)
         summ.loc[m, "AX GRN"] = schema.AX_PENDING
         summ.loc[m, "OVERALL"] = schema.S_AX_PENDING
         summ.loc[m, "REMARK"] = remark
-        gsheets.overwrite("ASN_SUMMARY", summ)
+        db.overwrite("ASN_SUMMARY", summ)
 
     sync_pending(opens, [], user or "unknown")
     return {"pushed": len(ax_rows), "asns": asns}

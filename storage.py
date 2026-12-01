@@ -10,8 +10,8 @@ saved as a row in the ATTACHMENTS sheet (see schema.py), keyed by
 ASN No and, optionally, Invoice Number - so AX GRN can look files back
 up by either one.
 
-Nothing here talks to Google Sheets directly; app.py wires the two
-together (upload -> get_url -> gsheets.upsert("ATTACHMENTS", ...)).
+Nothing here talks to D1 directly; app.py wires the two
+together (upload -> get_url -> db.upsert("ATTACHMENTS", ...)).
 """
 from __future__ import annotations
 

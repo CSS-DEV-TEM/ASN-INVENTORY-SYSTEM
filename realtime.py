@@ -22,7 +22,7 @@ from datetime import datetime
 
 import streamlit as st
 
-import gsheets
+import data_store as db
 import ui
 
 SS = st.session_state
@@ -54,12 +54,12 @@ def render_control() -> None:
     with st.popover(label, icon=":material/sensors:" if live else ":material/sensors_off:", use_container_width=True):
         st.toggle(
             "Real-time updates", key="rt_live",
-            help="Automatically pull fresh data from Google Sheets on a timer "
+            help="Automatically pull fresh data from D1 on a timer "
                  "and repaint every page. Turn off to stop auto-refreshing.")
         st.selectbox(
             "Refresh every", list(INTERVALS), key="rt_interval",
-            help="How often to re-sync while Live is on. Mind the Google API "
-                 "limit — very short intervals use more calls.")
+            help="How often to re-sync while Live is on. Short refresh intervals increase API "
+                 "usage and row reads.")
         if SS.get("rt_last_sync"):
             st.caption(f"Last synced at {SS['rt_last_sync']}")
         else:
@@ -128,7 +128,7 @@ def engine() -> None:
         now = time.time()
         if now - (SS.get("rt_last_tick") or now) >= interval - 0.5:
             SS["rt_last_tick"] = now
-            gsheets.refresh()
+            db.refresh()
             SS["rt_last_sync"] = datetime.now().strftime("%H:%M:%S")
             st.rerun(scope="app")
 
